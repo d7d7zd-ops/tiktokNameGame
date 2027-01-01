@@ -3,12 +3,12 @@ import { uniforms, clamp, rng } from './kit.js';
 
 // 一局 = 一个黄昏到极光之夜，紧张感随天色推进
 const KEYS = [
-  { at: 0,    top: '#1673d6', mid: '#58bdf0', hor: '#ffd3a0', lit: '#fff6ea', shade: '#a99ade', sun: '#ffdca0', si: 3.4, hemi: 1.1, sunY: 0.3, night: 0.05, stars: 0, aur: 0 },
-  { at: 0.28, top: '#3a54c4', mid: '#ee7f98', hor: '#ffb765', lit: '#ffd9b8', shade: '#9a76b8', sun: '#ffb070', si: 3.2, hemi: 0.95, sunY: 0.13, night: 0.28, stars: 0.05, aur: 0 },
-  { at: 0.5,  top: '#2b2f86', mid: '#a04a9c', hor: '#ff8f78', lit: '#f0a0a8', shade: '#5f4a9a', sun: '#ff8f80', si: 2.3, hemi: 0.8, sunY: 0.05, night: 0.65, stars: 0.5, aur: 0.1 },
-  { at: 0.76, top: '#0e1648', mid: '#2b3f94', hor: '#7a62c8', lit: '#7f8fdc', shade: '#2a2c6c', sun: '#a8bcff', si: 1.6, hemi: 0.7, sunY: 0.2, night: 1, stars: 1, aur: 0.35 },
-  { at: 0.84, top: '#0b1040', mid: '#1f4f8c', hor: '#c05ac0', lit: '#86b0e8', shade: '#2c2a70', sun: '#a8d0ff', si: 1.7, hemi: 0.75, sunY: 0.2, night: 1, stars: 1, aur: 1 },
-  { at: 1,    top: '#140a44', mid: '#2a3f9c', hor: '#ff6aa0', lit: '#a8a0f0', shade: '#3a2878', sun: '#c8c8ff', si: 1.8, hemi: 0.8, sunY: 0.2, night: 1, stars: 1, aur: 1 },
+  { at: 0,    top: '#0f4d9e', mid: '#4389cc', hor: '#bcd6ea', lit: '#ffffff', shade: '#7088ad', sun: '#fff0d6', si: 4.2, hemi: 1.0, sunY: 0.3, night: 0.03, stars: 0, aur: 0 },
+  { at: 0.28, top: '#27498c', mid: '#b47f80', hor: '#ffa95e', lit: '#ffe0bd', shade: '#6d6688', sun: '#ffc489', si: 4.0, hemi: 0.85, sunY: 0.13, night: 0.2, stars: 0, aur: 0 },
+  { at: 0.5,  top: '#1b2c62', mid: '#75597f', hor: '#f08c58', lit: '#dc9c86', shade: '#4a4868', sun: '#ff9a66', si: 2.6, hemi: 0.75, sunY: 0.04, night: 0.75, stars: 0.35, aur: 0 },
+  { at: 0.76, top: '#060d26', mid: '#12234a', hor: '#3a4c78', lit: '#62749e', shade: '#18213c', sun: '#a9c0ee', si: 1.5, hemi: 0.75, sunY: 0.2, night: 1, stars: 1, aur: 0.25 },
+  { at: 0.84, top: '#050c24', mid: '#10304e', hor: '#3c5f80', lit: '#6a8cac', shade: '#16283e', sun: '#b0ccf0', si: 1.6, hemi: 0.8, sunY: 0.2, night: 1, stars: 1, aur: 1 },
+  { at: 1,    top: '#080a28', mid: '#1a2c58', hor: '#6a5488', lit: '#7c84b4', shade: '#1e2344', sun: '#bcc8f4', si: 1.7, hemi: 0.8, sunY: 0.2, night: 1, stars: 1, aur: 1 },
 ].map((k) => ({ ...k, ...Object.fromEntries(['top', 'mid', 'hor', 'lit', 'shade', 'sun'].map((c) => [c, new THREE.Color(k[c])])) }));
 
 const NOISE = `
@@ -24,9 +24,10 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); }',
-      fragmentShader: `varying vec3 vD; uniform vec3 uTop,uMid,uHor,uSunC,uSunDir,uLitC; uniform float uStars,uAur,uTime; ${NOISE}
+      fragmentShader: `varying vec3 vD; uniform vec3 uTop,uMid,uHor,uSunC,uSunDir,uLitC,uShade; uniform float uStars,uAur,uTime; ${NOISE}
         void main(){ vec3 d = normalize(vD); float h = d.y;
           vec3 c = mix(uHor, uMid, smoothstep(-.1, .035, h)); c = mix(c, uTop, smoothstep(.0, .3, h));
+          c = mix(c, uShade * .6, smoothstep(-.12, -.5, h)); // 只在玻璃反射里可见的地平线以下
           float s = max(dot(d, normalize(uSunDir)), 0.);
           c += uSunC * (pow(s, 900.) * 5. + pow(s, 40.) * .22 + pow(s, 6.) * .07);
           vec2 az = vec2(atan(d.x, -d.z), h);
@@ -98,6 +99,6 @@ export class Sky {
     this.envAt = p;
     const s = new THREE.Scene(), d = this.dome.clone(); s.add(d);
     const rt = this.pmrem.fromScene(s, 0, 0.1, 1000);
-    this.envRT?.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = 0.55;
+    this.envRT?.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = 0.85;
   }
 }

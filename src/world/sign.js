@@ -1,31 +1,21 @@
 import * as THREE from 'three';
-import { Inst, mat4 } from './kit.js';
+import { uniforms } from './kit.js';
 
-// 把任意文字栅格化成体素砖块：不依赖 3D 字体，中文、韩文、带重音的拉丁字母都能立起来
-export function buildSign(parent, text, color, geos) {
-  const chars = [...text], cjk = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
-  const px = cjk ? 26 : 20, pad = 3, cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
-  const font = `900 ${px}px ${cjk ? '' : '"Lilita One", '}"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", sans-serif`;
-  x.font = font;
-  const gap = cjk ? 1 : 1.5, widths = chars.map((c) => x.measureText(c).width + gap), W = Math.ceil(widths.reduce((a, b) => a + b, 0)) + pad * 2, H = Math.ceil(px * 1.35) + pad * 2;
-  cv.width = W; cv.height = H; x.font = font; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-  let cx = pad; chars.forEach((c, i) => { x.fillText(c, cx, H / 2); cx += widths[i]; });
-  const d = x.getImageData(0, 0, W, H).data, on = (i, j) => i >= 0 && j >= 0 && i < W && j < H && d[(j * W + i) * 4 + 3] > 115;
-  const face = [], back = [];
-  let y0 = H, y1 = 0;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    if (on(i, j)) { face.push([i, j]); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
-    let near = false; for (let a = -2; a <= 2 && !near; a++) for (let b = -2; b <= 2 && !near; b++) near = a * a + b * b < 7 && on(i + a, j + b);
-    if (near) back.push([i, j]);
-  }
-  const s = Math.min((cjk ? 2.7 : 1.9) / Math.max(8, y1 - y0 + 1), 6.4 / W), group = new THREE.Group(), cMid = (y0 + y1) / 2;
-  const put = (geo, list, z, dz, c) => {
-    const inst = new Inst(group, geo.clone(), Math.max(1, list.length), { shadow: false }); inst.begin();
-    for (const [i, j] of list) inst.push(mat4((i - W / 2 + 0.5) * s, (cMid - j) * s, z, 0, 0, 0, s * 0.96, s * 0.96, dz), c, i * 0.01);
-    inst.end(); return inst;
-  };
-  const parts = [put(geos.voxelGlow, face, 0.16, 0.3, color), put(geos.voxel, back, 0, 0.34, color.clone().multiplyScalar(0.55))];
-  parent.add(group);
-  group.userData = { half: ((y1 - y0) / 2 + 2) * s, width: W * s, dispose: () => { parent.remove(group); for (const p of parts) { p.mesh.geometry.dispose(); p.mesh.dispose(); } } };
+// 楼顶发光字：把文字画成贴图，再沿厚度叠出金属字壳，正面亮灯。任何文字都能立起来
+export function buildSign(parent, text, color) {
+  const cjk = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text), px = 150, font = `900 ${px}px ${cjk ? '' : '"Lilita One", '}"PingFang SC", "Microsoft YaHei", "Noto Sans SC", "WenQuanYi Zen Hei", sans-serif`;
+  const probe = document.createElement('canvas').getContext('2d'); probe.font = font; const W = Math.ceil(probe.measureText(text).width) + 44, H = Math.round(px * 1.28);
+  const draw = (edge) => { const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = cv.getContext('2d'); x.font = font; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = x.strokeStyle = '#fff'; x.lineJoin = 'round'; if (edge) { x.lineWidth = 20; x.strokeText(text, W / 2, H / 2); } else if (cjk) { x.lineWidth = 4; x.strokeText(text, W / 2, H / 2); } x.fillText(text, W / 2, H / 2); const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t; };
+  const s = Math.min((cjk ? 2.9 : 2.2) / H, 6.6 / W), w = W * s, h = H * s, geo = new THREE.PlaneGeometry(w, h), shellMap = draw(true), faceMap = draw(false), group = new THREE.Group(), L = 9, D = 0.34;
+  const shell = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ alphaMap: shellMap, alphaTest: 0.5, side: THREE.DoubleSide, color: color.clone().multiplyScalar(0.5), emissive: color, emissiveIntensity: 0.32, metalness: 0.4, roughness: 0.4 }), L), m = new THREE.Matrix4();
+  for (let i = 0; i < L; i++) shell.setMatrixAt(i, m.makeTranslation(0, 0, -D * (1 - i / (L - 1)))); shell.frustumCulled = false;
+  const face = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { map: { value: faceMap }, c: { value: color }, uNight: uniforms.uNight }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec2 v; uniform sampler2D map; uniform vec3 c; uniform float uNight; void main(){ float a = texture2D(map, v).a; if (a < .04) discard; gl_FragColor = vec4(mix(vec3(1., .97, .9), c, .06) * (.92 + .3 * uNight), a); }' })); face.position.z = 0.02;
+  // 支撑横梁
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.05, 0.05), new THREE.MeshStandardMaterial({ color: '#70757d', metalness: 0.8, roughness: 0.4 })), bar2 = bar.clone(); bar.scale.x = bar2.scale.x = w * 0.9; bar.position.set(0, h * 0.2, -D - 0.04); bar2.position.set(0, -h * 0.2, -D - 0.04);
+  // 字体贴图的颜色在 alpha 通道；alphaMap 读绿色通道，因此底色必须是黑
+  const cv = shellMap.image, x = cv.getContext('2d'); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#000'; x.fillRect(0, 0, W, H); shellMap.needsUpdate = true;
+  group.add(shell, face, bar, bar2); parent.add(group);
+  group.userData = { half: h / 2, width: w, dispose: () => { parent.remove(group); geo.dispose(); bar.geometry.dispose(); for (const o of [shell, face, bar]) o.material.dispose(); shell.dispose(); shellMap.dispose(); faceMap.dispose(); } };
   return group;
 }

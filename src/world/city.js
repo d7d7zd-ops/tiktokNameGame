@@ -9,18 +9,18 @@ import { buildSign } from './sign.js';
 export const SLOTS = [[0, 5, -13], [-8.6, 2.4, -7], [8.6, 2.4, -7], [-4.7, -2.6, 2], [4.7, -2.6, 2], [-9.6, -6, 9], [0, -6.6, 9.5], [9.6, -6, 9], [-5, -10, 16], [5, -10, 16]].map((p) => new THREE.Vector3(...p));
 const HEADROOM = LEVELS.map((l) => l.hf);
 const A = new THREE.Matrix4(), B = new THREE.Matrix4(), R = new THREE.Matrix4(), V = new THREE.Vector3();
-const WHITE = new THREE.Color('#fff'), FLAME = new THREE.Color('#ff9a3c'), GOLD = new THREE.Color('#ffc545');
+const WHITE = new THREE.Color('#fff'), GOLD = new THREE.Color('#ffc545');
 
 // 每层的收分/扭转，五种天际线性格由姓氏决定
 function profile(style, level, i, n) {
   if (level < 4) return [1, 0];
   const u = i / Math.max(8, n - 1);
   switch (style) {
-    case 0: return [1.06 - 0.13 * Math.floor(u * 3.999), 0];
-    case 1: return [1.04 - 0.24 * u, i * 0.05];
+    case 0: return [1.06 - 0.12 * Math.floor(u * 3.999), 0];
+    case 1: return [1.04 - 0.24 * u, i * 0.032];
     case 2: return [1.14 - 0.46 * u, 0];
-    case 3: return [0.72 + 0.4 * Math.sin(Math.PI * (0.22 + u * 0.72)), 0];
-    default: { const b = Math.floor(i / 5); return [(b % 2 ? 0.86 : 1.04) - 0.1 * u, (b % 2) * (Math.PI / 4)]; }
+    case 3: return [0.8 + 0.28 * Math.sin(Math.PI * (0.2 + u * 0.7)), 0];
+    default: return [(i % 14 === 13 ? 0.9 : 1.03) - 0.16 * u * u, 0]; // 每 14 层一道设备层凹槽
   }
 }
 
@@ -35,8 +35,8 @@ export class City {
     this.islands = [0, 1, 2, 3].map((t) => I(islandGeo(t), N));
     const P = this.props;
     this.p = { worker: I(P.worker, 140, { shadow: false }), crane: I(P.crane, N), crown: I(P.crown, 2, { shadow: false }), halo: I(P.halo, 40, { shadow: false }), balloon: I(P.balloon, 6), bird: I(P.bird, 40, { shadow: false }),
-      lantern: I(P.lantern, 90, { shadow: false }), car: I(P.car, 120, { shadow: false }), brick: I(P.brick, 420, { shadow: false }), donut: I(P.donut, 6), glove: I(P.glove, 4), whale: I(P.whale, 2), scale: I(P.scale, 160, { shadow: false }), dragonHead: I(P.dragonHead, 2, { shadow: false }) };
-    this.p.bird.mesh.material = this.p.bird.mesh.material.clone(); this.p.bird.mesh.material.onBeforeCompile = this.p.car.mesh.material.onBeforeCompile; this.p.bird.mesh.material.side = THREE.DoubleSide;
+      lantern: I(P.lantern, 90, { shadow: false }), brick: I(P.brick, 420, { shadow: false }), donut: I(P.donut, 6), glove: I(P.glove, 4), whale: I(P.whale, 2), scale: I(P.scale, 160, { shadow: false }), dragonHead: I(P.dragonHead, 2, { shadow: false }) };
+    this.p.bird.mesh.material = this.p.bird.mesh.material.clone(); this.p.bird.mesh.material.onBeforeCompile = this.p.worker.mesh.material.onBeforeCompile; this.p.bird.mesh.material.side = THREE.DoubleSide;
     this.all = [...this.floors.flat(), ...this.crowns, this.podium, ...this.islands, ...Object.values(this.p)];
     const r = rng(5);
     this.lanterns = Array.from({ length: 80 }, () => ({ x: (r() - 0.5) * 90, z: -50 + r() * 70, o: r() * 70, v: 1 + r() * 1.3, s: 0.6 + r() * 0.8 }));
@@ -48,7 +48,7 @@ export class City {
   #spawn(clan, slot) {
     const color = new THREE.Color(clan.color), p = SLOTS[slot];
     const v = { clan, color, slot, pos: new THREE.Vector3(p.x, -30, p.z), vel: new THREE.Vector3(), floors: [], shown: 0, level: clan.level, style: clan.seed % 5, shape: (clan.seed >>> 3) % 2, tier: 0, flash: 1, shake: 0, seed: clan.seed % 97, scale: 1, crownY: 0, topY: 2, top: new THREE.Vector3(), build: new THREE.Vector3(), phase: (clan.seed % 63) / 10, gone: false };
-    v.sign = buildSign(this.scene, clan.name, color, this.props);
+    v.sign = buildSign(this.scene, clan.name, color);
     this.views.set(clan, v);
     return v;
   }
@@ -112,7 +112,7 @@ export class City {
     // --- 逐层摆放 ---
     let y = 0.06, wTop = 1, rTop = 0, lvTop = v.level, N = v.floors.length;
     const high = v.floors[0].level >= 3;
-    if (high) { trs(A, 0, 0, 0, 0, 0, 0, 1, 1, 1); this.podium.push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.5); y = 0.5; }
+    if (high) { trs(A, 0, 0, 0, 0, 0, 0, 1, 1, 1); this.podium.push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.5); y = 0.9; }
     for (let i = 0; i < N; i++) {
       const f = v.floors[i], age = t - f.born, fk = (t - f.flip) / 0.4, lv = fk < 0.45 && f.flip > 0 ? f.from : f.level;
       let [w, r] = profile(v.style, lv, i, N), drop = 0, fl = v.flash * 0.35;
@@ -130,15 +130,11 @@ export class City {
     v.build.set(0, v.crownY, 0).applyMatrix4(R);
     if (lvTop === 7) for (let i = 0; i < 3; i++) { trs(A, 0, v.crownY + 1.2 + i * 1.7, 0, Math.sin(t * 0.8 + i * 2) * 0.16, t * (i % 2 ? -0.7 : 0.9), Math.cos(t * 0.7 + i) * 0.16, 3.1 - i * 0.55, 3.1 - i * 0.55, 3.1 - i * 0.55); this.p.halo.push(B.multiplyMatrices(R, A), v.color, i); }
     if (live && lvTop >= 2 && lvTop < 7) { trs(A, 1.25 * wTop, v.crownY + 0.4, -0.9 * wTop, 0, Math.sin(t * 0.35 + v.phase) * 1.3 - 0.6, 0, 1, 1, 1); this.p.crane.push(B.multiplyMatrices(R, A), v.color, v.seed); }
-    if (lvTop >= 5) for (let i = 0; i < 8; i++) { // 空中车流
-      const d = i % 2 ? 1 : -1, a = t * (0.35 + (i % 3) * 0.12) * d + i * 1.7, rad = 3.2 + (i % 3) * 0.5; trs(A, Math.cos(a) * rad, 3 + ((i * 3.7 + v.seed) % Math.max(4, v.crownY - 3)), Math.sin(a) * rad, 0, -a + (d > 0 ? Math.PI : 0), 0, 1, 1, 1); this.p.car.push(B.multiplyMatrices(R, A), i % 3 ? v.color : WHITE, i); }
-
-    // --- 喷气小工人：真实成员的化身，围着施工面忙碌 ---
+    // --- 工程无人机：每架代表一名成员，围着施工面吊运砖块 ---
     const wn = live && !v.gone ? Math.min(9, clan.members) : 0;
     for (let i = 0; i < wn; i++) {
       const a = t * (0.5 + (i % 3) * 0.13) * (i % 2 ? 1 : -1) + i * 2.4, rad = 2.9 + (i % 3) * 0.55, wy = Math.max(0.9, v.crownY - 0.6 - (i % 4) * 1.1 + Math.sin(t * 2 + i) * 0.25), dir = i % 2 ? 1 : -1;
-      trs(A, Math.cos(a) * rad, wy, Math.sin(a) * rad, 0.2, -a + (dir > 0 ? 0 : Math.PI), 0, 1.25, 1.25, 1.25); B.multiplyMatrices(R, A); this.p.worker.push(B, v.color, i);
-      if (Math.random() < dt * 9) { V.setFromMatrixPosition(B); fx.spark.add(V.x, V.y - 0.35, V.z, 0, -1.2, 0, FLAME, { life: 0.45, size: 0.35 }); }
+      trs(A, Math.cos(a) * rad, wy, Math.sin(a) * rad, 0.12, -a + (dir > 0 ? 0 : Math.PI), 0, 1.05, 1.05, 1.05); B.multiplyMatrices(R, A); this.p.worker.push(B, v.color, i);
     }
 
     // --- 体素姓氏招牌 + 王冠 ---

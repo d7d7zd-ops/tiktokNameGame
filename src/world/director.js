@@ -16,7 +16,7 @@ export class Director {
     for (let i = 0; i < 16; i++) { const D = (lo + hi) / 2; let a = -1e9, b = 1e9, ok = true; for (const [x, y, z] of P) { const d = D + z; if (d < 4 || Math.abs(x) > tx * d) { ok = false; break; } a = Math.max(a, y - ty * (this.safe.top - (this.event ? 0.1 : 0)) * d); b = Math.min(b, y - ty * this.safe.bottom * d); } if (ok && a <= b) { hi = D; shift = (a + b) / 2; } else lo = D; }
     this.D = damp(this.D, hi, 1.5, dt); this.S = damp(this.S ?? shift, shift, 1.5, dt);
     this.city.signScale = damp(this.city.signScale, this.shot ? 1 : clamp(this.D / 75, 1, 1.75), 2, dt);
-    this.wide.pos.copy(u).multiplyScalar(this.S).addScaledVector(f, -this.D); this.wide.look.copy(this.wide.pos).addScaledVector(f, 30);
+    this.wide.pos.copy(u).multiplyScalar(this.S).addScaledVector(f, -this.D); this.wide.look.copy(this.wide.pos).addScaledVector(f, this.D); // 注视点放在场景中心，切镜头时才不会甩向天空
   }
 
   // style: top 顶部环绕 / rise 从地面升到塔尖 / full 整塔

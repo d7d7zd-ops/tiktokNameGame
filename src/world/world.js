@@ -13,7 +13,7 @@ import { Director } from './director.js';
 export class World {
   constructor(canvas, hooks) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.95; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(38, 9 / 16, 1, 900);
     this.sky = new Sky(this.scene, r);
     this.fx = { spark: new Particles(this.scene, 5000, true), dust: new Particles(this.scene, 2500, false) };

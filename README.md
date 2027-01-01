@@ -58,6 +58,6 @@ skyline.ingest({ type: 'follow', user });                       // 或 'share'
 - `src/config.js` 全部数值：升级门槛、礼物、事件时间点
 - `src/core/` 纯逻辑，无 DOM / three 依赖
 - `src/live/simulator.js` 弹幕模拟器
-- `src/world/` 场景：`models` 程序化建模、`city` 岛屿与楼层动画、`spectacle` 礼物特效、`director` 自动导播、`sky` 天色
+- `src/world/` 场景：`kit` 写实材质着色器（玻璃带室内纵深、砖、瓦、混凝土、岩石）、`models` 程序化建模、`city` 岛屿与楼层动画、`spectacle` 礼物特效、`director` 自动导播、`sky` 天色
 - `src/ui/` HUD 与控制台，`src/audio.js` 合成音效
 - `tools/shot.mjs` 无头截图（需先 `npm run preview -- --port 4173`）

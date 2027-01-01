@@ -2,155 +2,134 @@ import * as THREE from 'three';
 import { Kit, K, mat4 } from './kit.js';
 import { LEVELS } from '../config.js';
 
-const CREAM = '#fff0da', WOOD = '#9a6238', DARK = '#3b3550', STONE = '#cbbfb6', LEAF = ['#4fae5b', '#6cc25a', '#379a68'];
+const WOOD = '#7d5a3c', DARK = '#2b2d33', STEEL = '#a9afb8', WHITE = '#d9d6cf', CONC = '#b4afa6', STONE = '#c6b89f';
 
-function windowBox(k, x, y, z, w, h, ry = 0, frame = CREAM) {
-  const s = Math.sin(ry), c = Math.cos(ry);
-  k.box(w + 0.1, h + 0.1, 0.06, x, y - 0.05, z, frame, K.color, ry);
-  k.box(w, h, 0.08, x + s * 0.02, y, z + c * 0.02, '#fff', K.window, ry);
+// 在边长 2a 的立面上按 (t, y) 放零件；i 为朝向 0~3
+const at = (i, a, t) => { const ry = (i * Math.PI) / 2, s = Math.sin(ry), c = Math.cos(ry); return [s * a + c * t, c * a - s * t, ry]; };
+// 真实的窗：外框、窗台、内凹玻璃
+function win(k, i, a, t, y, w, h, frame = WHITE, sill = STONE) {
+  const [x, z, ry] = at(i, a + 0.005, t), [x1, z1] = at(i, a + 0.03, t);
+  k.box(w, h, 0.02, x, y, z, '#fff', K.window, ry);
+  for (const q of [-1, 1]) { const [fx, fz] = at(i, a + 0.02, t + (q * (w + 0.04)) / 2); k.box(0.04, h + 0.08, 0.06, fx, y - 0.04, fz, frame, K.plaster, ry); }
+  k.box(w + 0.08, 0.04, 0.06, x1, y + h, z1, frame, K.plaster, ry); k.box(w + 0.16, 0.045, 0.12, x1, y - 0.05, z1, sill, K.concrete, ry);
 }
+function door(k, a, t, w, h, color) { const [x, z] = at(0, a + 0.02, t); k.box(w + 0.14, h + 0.07, 0.05, x, 0, z, WHITE, K.plaster); k.box(w, h, 0.08, x, 0, z, color, K.wood); k.ball(0.022, x + w * 0.36, h * 0.48, z + 0.05, '#c9b27a', K.metal); k.box(w + 0.4, 0.07, 0.34, x, 0, z + 0.16, CONC, K.concrete); }
 
-// ---------- 各等级的标准层 ----------
-function curtain(n, W, H, { slab = '#e9e4ef', bays = 4, neon = false, fin = null, gold = false, seed = 3 } = {}) {
-  const k = new Kit(seed), a = W / 2, side = W * Math.tan(Math.PI / n);
-  k.prism(n, W * 0.97, H * 0.82, H * 0.12, '#2c3350');
-  k.prism(n, W * 1.05, H * 0.14, 0, slab, gold ? K.gold : K.tint);
-  if (neon) k.prism(n, W * 1.07, H * 0.05, H * 0.045, '#fff', K.neon);
-  const bw = side / bays;
-  for (let i = 0; i < n; i++) {
-    const ry = (i / n) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry);
-    for (let j = 0; j < bays; j++) {
-      const t = (j + 0.5) * bw - side / 2;
-      k.box(bw * 0.8, H * 0.68, 0.06, s * a * 0.985 + c * t, H * 0.2, c * a * 0.985 - s * t, '#fff', K.window, ry);
-    }
-    if (fin) for (let j = 0; j <= bays; j += fin) {
-      const t = j * bw - side / 2;
-      k.box(0.09, H, 0.13, s * a + c * t * 0.98, 0, c * a - s * t * 0.98, slab, gold ? K.gold : K.clan, ry);
-    }
+// ---------- 高层标准层：真实比例约 4m 层高、25m 面宽 ----------
+function round(n, W, H, { slab = CONC, slabK = K.metal, sp = 0.1, fin = 0, led = false } = {}) {
+  const k = new Kit(n + W * 10), a = W / 2, side = W * Math.tan(Math.PI / n);
+  k.prism(n, W * 0.985, H, 0, '#20242b'); k.prism(n, W * 1.012, H * sp, 0, slab, slabK);
+  for (let i = 0; i < n; i++) { const ry = (i / n) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry);
+    k.box(side, H * (1 - sp), 0.02, s * a, H * sp, c * a, '#fff', K.glass, ry);
+    if (fin) { const e = ry + Math.PI / n, r = a / Math.cos(Math.PI / n); k.box(0.045, H, fin, Math.sin(e) * (r + fin / 2 - 0.02), 0, Math.cos(e) * (r + fin / 2 - 0.02), led && i % 4 === 0 ? '#fff' : slab, led && i % 4 === 0 ? K.neon : K.metal, e); } }
+  return k.build();
+}
+// 矩形或带凹角的平面；cols 为外露柱/竖挺
+function square(W, H, { notch = 0, slab = CONC, slabK = K.concrete, sp = 0.3, cols = 0, colW = 0.08, colD = 0.06, colK = K.concrete, colC = slab, led = false } = {}) {
+  const k = new Kit(W * 100 + cols + notch * 31), w = W - notch * 2;
+  const mass = (x, z, y, h, c, kd) => { k.box(x, h, z, 0, y, 0, c, kd); };
+  mass(W * 0.99, w * 0.99, 0, H, '#20242b', K.color); if (notch) mass(w * 0.99, W * 0.99, 0, H, '#20242b', K.color);
+  mass(W + 0.03, w + 0.03, 0, H * sp, slab, slabK); if (notch) mass(w + 0.03, W + 0.03, 0, H * sp, slab, slabK);
+  for (let i = 0; i < 4; i++) {
+    const [x, z, ry] = at(i, W / 2, 0); k.box(w, H * (1 - sp), 0.02, x, H * sp, z, '#fff', K.glass, ry);
+    if (notch) for (const q of [-1, 1]) { const [nx, nz] = at(i, w / 2, q * (w / 2 + notch / 2)); k.box(notch, H * (1 - sp), 0.02, nx, H * sp, nz, '#fff', K.glass, ry); }
+    for (let j = 0; j <= cols && cols; j++) { const [cx, cz] = at(i, W / 2 + colD / 2 - 0.01, (j / cols - 0.5) * (w - colW)); k.box(colW, H, colD, cx, 0, cz, colC, colK, ry); }
+    if (led) for (const q of [-1, 1]) { const [lx, lz] = at(i, W / 2 + 0.02, q * (w / 2 - 0.02)); k.box(0.04, H, 0.04, lx, 0, lz, '#fff', K.neon, ry); }
   }
   return k.build();
 }
 
 export function floorGeos() {
   const h = LEVELS.map((l) => l.hf), out = [];
-  { // 茅屋
-    const k = new Kit(1);
-    k.box(2, h[0], 1.8, 0, 0, 0, '#c98f55');
-    for (let i = -4; i <= 4; i++) { k.box(0.07, h[0], 0.07, i * 0.24, 0, 0.91, WOOD); k.box(0.07, h[0], 0.07, i * 0.24, 0, -0.91, WOOD); }
-    k.box(0.52, 0.74, 0.1, -0.35, 0, 0.94, '#5c3a22'); windowBox(k, 0.5, 0.36, 0.96, 0.4, 0.34, 0, WOOD);
-    windowBox(k, 1.02, 0.36, 0, 0.5, 0.34, Math.PI / 2, WOOD); windowBox(k, -1.02, 0.36, 0, 0.5, 0.34, -Math.PI / 2, WOOD);
+  { // 夯土茅屋：土墙、木柱、石基
+    const k = new Kit(1), H = h[0]; k.box(2.5, H, 1.8, 0, 0, 0, '#b08a62', K.plaster); k.box(2.62, 0.2, 1.92, 0, 0, 0, '#8d857a', K.brick);
+    for (const x of [-1.24, -0.42, 0.42, 1.24]) for (const z of [-0.91, 0.91]) k.cyl(0.05, 0.045, H, 7, x, 0, z, WOOD, K.wood);
+    for (const z of [-0.92, 0.92]) k.box(2.6, 0.07, 0.07, 0, H - 0.1, z, WOOD, K.wood);
+    door(k, 0.9, -0.05, 0.42, 0.74, '#5b402a'); win(k, 0, 0.9, 0.82, 0.4, 0.38, 0.32, WOOD, WOOD); win(k, 0, 0.9, -0.85, 0.4, 0.34, 0.32, WOOD, WOOD); win(k, 1, 1.25, 0, 0.4, 0.42, 0.32, WOOD, WOOD); win(k, 3, 1.25, 0, 0.4, 0.42, 0.32, WOOD, WOOD); out.push([k.build()]);
+  }
+  { // 砖砌平房：门廊、窗台、落水管
+    const k = new Kit(2), H = h[1]; k.box(3.5, H, 2.3, 0, 0, 0, '#a4593f', K.brick); k.box(3.58, 0.16, 2.38, 0, 0, 0, '#8d8880', K.concrete); k.box(3.56, 0.07, 2.36, 0, H - 0.07, 0, WHITE, K.plaster);
+    door(k, 1.15, 0, 0.46, 0.78, '#4a3a30'); for (const x of [-0.42, 0.42]) k.cyl(0.045, 0.04, 0.95, 10, x, 0, 1.62, WHITE, K.plaster); k.box(1.1, 0.07, 0.62, 0, 0.95, 1.42, WHITE, K.plaster); k.gable(1.2, 0.24, 0.66, 0, 1.01, 1.42, '#5a5c62', K.tile);
+    for (const x of [-1.2, 1.2]) { win(k, 0, 1.15, x, 0.36, 0.62, 0.46); win(k, 2, 1.15, x, 0.36, 0.62, 0.46); } win(k, 1, 1.75, 0, 0.36, 0.6, 0.46); win(k, 3, 1.75, 0, 0.36, 0.6, 0.46); for (const x of [-1.72, 1.72]) k.cyl(0.022, 0.022, H, 6, x, 0, 1.19, STEEL, K.metal); out.push([k.build()]);
+  }
+  { // 砖石小洋楼：角石、腰线、竖窗
+    const k = new Kit(3), H = h[2], W = 2.7; k.box(W, H, W, 0, 0, 0, '#96654c', K.brick); k.box(W + 0.12, 0.07, W + 0.12, 0, 0, 0, STONE, K.concrete);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) for (let j = 0; j < 5; j++) k.box(j % 2 ? 0.2 : 0.28, H / 5 - 0.012, j % 2 ? 0.28 : 0.2, x * (W / 2 - 0.08), (j * H) / 5, z * (W / 2 - 0.08), STONE, K.concrete);
+    for (let i = 0; i < 4; i++) for (const t of [-0.8, 0, 0.8]) { win(k, i, W / 2, t, 0.2, 0.36, 0.46, WHITE); const [x, z, ry] = at(i, W / 2 + 0.03, t); k.box(0.52, 0.06, 0.1, x, 0.71, z, STONE, K.concrete, ry); } out.push([k.build()]);
+  }
+  { // 住宅楼：阳台玻璃栏板、空调外机
+    const k = new Kit(4), H = h[3], W = 2.9, a = W / 2; k.box(W, H, W, 0, 0, 0, '#c9bda9', K.plaster); k.box(W + 0.03, 0.06, W + 0.03, 0, 0, 0, '#8f8a83', K.concrete);
+    for (let i = 0; i < 4; i++) { if (i % 2) for (const t of [-1.0, -0.35, 0.35, 1.0]) { const [x, z, ry] = at(i, a + 0.005, t); k.box(0.32, 0.3, 0.02, x, 0.15, z, '#fff', K.window, ry); const [ax, az] = at(i, a + 0.06, t + 0.25); k.box(0.13, 0.11, 0.1, ax, 0.1, az, '#d4d4d0', K.metal, ry); }
+      else for (const t of [-0.95, 0, 0.95]) { const [x, z, ry] = at(i, a + 0.005, t), [bx, bz] = at(i, a + 0.15, t), [rx, rz] = at(i, a + 0.29, t); k.box(0.66, 0.4, 0.02, x, 0.08, z, '#fff', K.window, ry); k.box(0.84, 0.05, 0.32, bx, 0.02, bz, '#a39d94', K.concrete, ry); k.box(0.82, 0.15, 0.015, rx, 0.07, rz, '#8fa6b0', K.metal, ry); k.box(0.84, 0.02, 0.03, rx, 0.22, rz, STEEL, K.metal, ry); for (const q of [-0.42, 0.42]) { const [wx, wz] = at(i, a + 0.15, t + q); k.box(0.035, H, 0.32, wx, 0, wz, '#b6ab99', K.plaster, ry); } } }
     out.push([k.build()]);
   }
-  { // 平房
-    const k = new Kit(2), H = h[1];
-    k.box(3.3, H, 2.3, 0, 0, 0, CREAM); k.box(3.42, 0.22, 2.42, 0, 0, 0, '#b0765a');
-    k.box(0.56, 0.82, 0.1, 0, 0, 1.16, '#fff', K.clan); k.box(1.1, 0.08, 0.6, 0, 0.9, 1.4, '#fff', K.clan); k.box(0.07, 0.9, 0.07, -0.48, 0, 1.62, '#fff'); k.box(0.07, 0.9, 0.07, 0.48, 0, 1.62, '#fff');
-    for (const x of [-1.1, 1.1]) { windowBox(k, x, 0.38, 1.17, 0.6, 0.42); windowBox(k, x, 0.38, -1.17, 0.6, 0.42, Math.PI); }
-    windowBox(k, 1.67, 0.38, 0, 0.7, 0.42, Math.PI / 2); windowBox(k, -1.67, 0.38, 0, 0.7, 0.42, -Math.PI / 2);
-    out.push([k.build()]);
-  }
-  { // 小洋楼
-    const k = new Kit(3), H = h[2], W = 2.7;
-    k.box(W, H, W, 0, 0, 0, '#ffe3c2'); k.box(W + 0.18, 0.1, W + 0.18, 0, 0, 0, '#fff');
-    for (const s of [-1, 1]) for (const t of [-1, 1]) k.box(0.16, H, 0.16, s * W / 2, 0, t * W / 2, '#fff');
-    for (let i = 0; i < 4; i++) { const ry = i * Math.PI / 2, s = Math.sin(ry), c = Math.cos(ry);
-      for (const t of [-0.75, 0, 0.75]) { const x = s * (W / 2 + 0.02) + c * t, z = c * (W / 2 + 0.02) - s * t; windowBox(k, x, 0.24, z, 0.36, 0.42, ry, '#fff');
-        for (const q of [-0.29, 0.29]) k.box(0.13, 0.46, 0.05, x + c * q, 0.22, z - s * q, '#fff', K.clan, ry); } }
-    out.push([k.build()]);
-  }
-  { // 公寓：带阳台
-    const k = new Kit(4), H = h[3], W = 2.9;
-    k.box(W, H, W, 0, 0, 0, '#f6ead9'); k.box(W + 0.08, 0.07, W + 0.08, 0, 0, 0, '#d8c8b8');
-    for (let i = 0; i < 4; i++) { const ry = i * Math.PI / 2, s = Math.sin(ry), c = Math.cos(ry), a = W / 2;
-      for (const t of [-0.95, 0, 0.95]) k.box(0.6, 0.36, 0.05, s * (a + 0.01) + c * t, 0.11, c * (a + 0.01) - s * t, '#fff', K.window, ry);
-      if (i % 2 === 0) for (const t of [-0.95, 0.95]) { const x = (o) => s * (a + o) + c * t, z = (o) => c * (a + o) - s * t;
-        k.box(0.82, 0.05, 0.34, x(0.17), 0.02, z(0.17), '#fff', K.color, ry); k.box(0.82, 0.17, 0.04, x(0.33), 0.05, z(0.33), '#fff', K.clan, ry); } }
-    out.push([k.build()]);
-  }
-  out.push([curtain(4, 2.9, h[4], { bays: 5, slab: '#f4eee6', seed: 5 }), curtain(8, 3.0, h[4], { bays: 2, slab: '#f4eee6', seed: 6 })]);
-  out.push([curtain(4, 3.2, h[5], { bays: 5, fin: 5, slab: '#dfe6f2', seed: 7 }), curtain(8, 3.3, h[5], { bays: 2, fin: 2, slab: '#dfe6f2', seed: 8 })]);
-  out.push([curtain(4, 3.6, h[6], { bays: 6, neon: true, fin: 3, slab: '#54507a', seed: 9 }), curtain(6, 3.6, h[6], { bays: 3, neon: true, fin: 3, slab: '#54507a', seed: 10 })]);
-  out.push([curtain(4, 4.1, h[7], { bays: 6, gold: true, fin: 3, slab: '#ffd890', neon: true, seed: 11 }), curtain(8, 4.1, h[7], { bays: 3, gold: true, fin: 3, slab: '#ffd890', neon: true, seed: 12 })]);
+  out.push([square(2.9, h[4], { sp: 0.34, cols: 6, colW: 0.1, colD: 0.07, slab: '#b9b2a6' }), round(20, 3.0, h[4], { sp: 0.3, slab: '#c4c6c8' })]);
+  out.push([square(3.2, h[5], { sp: 0.08, slab: '#8d949e', slabK: K.metal, cols: 12, colW: 0.03, colD: 0.1, colK: K.metal, colC: '#b9c0c8' }), round(24, 3.3, h[5], { sp: 0.09, fin: 0.08, slab: STEEL })]);
+  out.push([square(3.6, h[6], { notch: 0.42, sp: 0.07, slab: '#7f8792', slabK: K.metal, cols: 6, colW: 0.035, colD: 0.07, colK: K.metal, colC: '#aab2bc', led: true }), round(24, 3.7, h[6], { sp: 0.07, fin: 0.09, slab: '#9aa3ae', led: true })]);
+  out.push([square(4.0, h[7], { notch: 0.55, sp: 0.1, slab: '#b79a6c', slabK: K.metal, cols: 8, colW: 0.05, colD: 0.13, colK: K.metal, colC: '#cdb17f', led: true }), round(32, 4.0, h[7], { sp: 0.1, fin: 0.13, slab: '#c4a878', led: true })]);
   return out;
 }
 
+const mech = (k, x, y, z) => { k.box(0.42, 0.26, 0.34, x, y, z, '#a8abad', K.metal); k.cyl(0.11, 0.11, 0.05, 14, x - 0.09, y + 0.26, z, DARK, K.metal); k.cyl(0.11, 0.11, 0.05, 14, x + 0.11, y + 0.26, z, DARK, K.metal); };
+const mast = (k, y, h, r) => { k.cyl(r, r * 0.55, h * 0.5, 10, 0, y, 0, STEEL, K.metal); k.cyl(r * 0.5, r * 0.12, h * 0.5, 8, 0, y + h * 0.5, 0, STEEL, K.metal); k.ball(0.07, 0, y + h, 0, '#ff3020', K.glow); };
+export const CROWN_H = [];
 export function crownGeos() {
-  const out = [];
-  { const k = new Kit(21);
-    k.cone(1.95, 0.95, 4, 0, -0.05, 0, '#e3b65a', K.color, Math.PI / 4); k.cone(1.5, 1.0, 4, 0, 0.25, 0, '#f0cb72', K.color, Math.PI / 4); k.cone(0.9, 0.85, 4, 0, 0.72, 0, '#d9a74a', K.color, Math.PI / 4);
-    k.cyl(0.03, 0.03, 0.7, 4, 0, 1.4, 0, WOOD); k.box(0.42, 0.26, 0.03, 0.22, 1.82, 0, '#fff', K.clan); out.push(k.build()); }
-  { const k = new Kit(22);
-    k.gable(2.9, 1.0, 3.7, 0, 0, 0, '#fff', K.clan); const g = k; // 屋脊
-    g.box(0.16, 0.1, 3.8, 0, 0.97, 0, '#fff'); g.box(0.36, 0.9, 0.36, 0.75, 0.35, -0.9, '#b0765a'); g.box(0.46, 0.1, 0.46, 0.75, 1.22, -0.9, '#fff');
-    const r = k.build(); r.applyMatrix4(mat4(0, 0, 0, 0, Math.PI / 2)); out.push(r); }
-  { const k = new Kit(23);
-    k.box(3.0, 0.12, 3.0, 0, 0, 0, '#fff'); k.prism(4, 2.9, 0.9, 0.12, '#fff', K.clan, 1.7); k.box(1.74, 0.1, 1.74, 0, 1.0, 0, '#fff');
-    for (let i = 0; i < 4; i++) { const ry = i * Math.PI / 2, s = Math.sin(ry), c = Math.cos(ry); k.box(0.6, 0.6, 0.5, s * 1.1, 0.2, c * 1.1, CREAM, K.color, ry); k.box(0.34, 0.36, 0.06, s * 1.36, 0.3, c * 1.36, '#fff', K.window, ry); }
-    k.box(0.3, 0.7, 0.3, 0.6, 1, -0.5, '#b0765a'); out.push(k.build()); }
-  { const k = new Kit(24);
-    k.box(3.05, 0.16, 3.05, 0, 0, 0, '#fff'); k.box(2.75, 0.06, 2.75, 0, 0.14, 0, '#77c266');
-    k.cyl(0.42, 0.42, 0.55, 10, -0.75, 0.5, -0.75, WOOD); k.cone(0.52, 0.35, 10, -0.75, 1.05, -0.75, '#fff', K.clan); for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(0.06, 0.5, 0.06, -0.75 + a * 0.28, 0.1, -0.75 + b * 0.28, DARK);
-    for (const [x, z, r] of [[0.8, 0.8, 0.4], [0.95, -0.6, 0.32], [-0.7, 0.9, 0.35]]) { k.cyl(0.05, 0.05, 0.35, 5, x, 0.15, z, WOOD); k.ball(r, x, 0.65, z, LEAF[1]); } out.push(k.build()); }
-  { const k = new Kit(25);
-    k.prism(4, 2.9, 0.3, 0, '#f4eee6', K.tint); k.prism(4, 1.9, 0.55, 0.3, '#fff', K.clan); k.prism(4, 1.6, 0.4, 0.85, '#dfe6f2');
-    k.box(1.3, 0.08, 1.3, 0, 1.25, 0, DARK); for (const s of [-1, 1]) k.box(0.06, 1.7, 0.06, s * 0.45, 1.25, 0, DARK); k.ball(0.11, 0.45, 3, 0, '#f43', K.glow); k.ball(0.11, -0.45, 3, 0, '#f43', K.glow); out.push(k.build()); }
-  { const k = new Kit(26);
-    k.prism(8, 2.7, 0.5, 0, '#dfe6f2', K.tint); k.prism(8, 2.2, 0.8, 0.5, '#fff', K.window, 1.7); k.prism(8, 1.75, 0.12, 1.3, '#fff', K.neon); k.prism(8, 1.3, 1.1, 1.4, '#dfe6f2', K.clan, 0.5);
-    k.cyl(0.14, 0.02, 2.6, 6, 0, 2.5, 0, '#fff'); k.ball(0.15, 0, 5.1, 0, '#f43', K.glow); out.push(k.build()); }
-  { const k = new Kit(27);
-    k.prism(6, 3.1, 0.5, 0, '#54507a'); k.prism(6, 3.2, 0.1, 0.5, '#fff', K.neon);
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.add(new THREE.BoxGeometry(0.16, 2.6, 0.5), mat4(Math.sin(a) * 1.0, 1.7, Math.cos(a) * 1.0, 0, a, 0).multiply(mat4(0, 0, 0, -0.42)), '#fff', K.clan); }
-    k.prism(6, 1.3, 2.4, 0.6, '#fff', K.window, 0.5); k.add(new THREE.TorusGeometry(0.95, 0.07, 6, 24), mat4(0, 2.9, 0, Math.PI / 2), '#fff', K.neon);
-    k.cyl(0.16, 0.02, 3, 6, 0, 3, 0, '#fff'); k.ball(0.18, 0, 6, 0, '#9ff', K.glow); out.push(k.build()); }
-  { const k = new Kit(28);
-    k.prism(8, 3.7, 0.4, 0, '#fff', K.gold);
-    for (let i = 0; i < 3; i++) { const w = 3.1 - i * 0.85, y = 0.4 + i * 1.15; k.prism(8, w * 0.72, 0.75, y, '#fff', K.window); k.prism(8, w * 1.12, 0.4, y + 0.75, '#fff', K.clan, w * 0.6); k.prism(8, w * 1.14, 0.07, y + 0.72, '#fff', K.gold); }
-    k.cyl(0.2, 0.03, 2.4, 8, 0, 3.8, 0, '#fff', K.gold); k.add(new THREE.OctahedronGeometry(0.5, 0), mat4(0, 6.5, 0, 0, 0, 0, 1, 1.5, 1), '#bff6ff', K.glow); out.push(k.build()); }
+  const out = [], eaves = (k, w, h, d, color, kind, ry) => { const g = new Kit(7); g.gable(w, h, d, 0, 0, 0, color, kind); const m = mat4(0, 0, 0, 0, ry); const b = g.build(); b.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 2), 2)); k.add(b, m, color, kind); };
+  { const k = new Kit(21); eaves(k, 2.7, 1.25, 3.2, '#b0935c', K.thatch, Math.PI / 2); k.add(new THREE.CylinderGeometry(0.12, 0.12, 3.3, 8), mat4(0, 1.2, 0, 0, 0, Math.PI / 2), '#8a6f42', K.thatch); k.box(3.1, 0.05, 2.5, 0, -0.03, 0, WOOD, K.wood); out.push(k.build()); }
+  { const k = new Kit(22); eaves(k, 2.9, 1.0, 3.9, '#6b6f78', K.tile, Math.PI / 2); k.box(3.9, 0.07, 0.14, 0, 0.96, 0, '#53565d', K.concrete); k.box(3.9, 0.06, 2.9, 0, -0.05, 0, WHITE, K.plaster); k.box(0.36, 0.95, 0.3, 1.05, 0.35, -0.5, '#96553f', K.brick); k.box(0.44, 0.07, 0.38, 1.05, 1.3, -0.5, '#8d8880', K.concrete); out.push(k.build()); }
+  { const k = new Kit(23); k.box(2.96, 0.12, 2.96, 0, 0, 0, STONE, K.concrete); k.prism(4, 2.86, 0.95, 0.12, '#4d525c', K.tile, 1.5); k.box(1.56, 0.07, 1.56, 0, 1.07, 0, '#6f7378', K.metal);
+    for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.05, 0); k.box(0.52, 0.56, 0.5, x, 0.2, z, STONE, K.concrete, ry); win(k, i, 1.3, 0, 0.3, 0.3, 0.34); const [rx, rz] = at(i, 1.05, 0); k.box(0.62, 0.07, 0.6, rx, 0.76, rz, '#4d525c', K.metal, ry); } for (const x of [-0.5, 0.5]) { k.box(0.26, 0.6, 0.36, x, 1.1, -0.3, '#8a5340', K.brick); k.box(0.32, 0.06, 0.42, x, 1.7, -0.3, CONC, K.concrete); } out.push(k.build()); }
+  { const k = new Kit(24); k.box(2.95, 0.05, 2.95, 0, 0, 0, '#77746e', K.paving); for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.43, 0); k.box(2.95, 0.24, 0.07, x, 0, z, '#b9ae9b', K.plaster, ry); } k.box(1.1, 0.62, 0.8, -0.5, 0.05, -0.5, '#b9ae9b', K.plaster); k.box(1.2, 0.05, 0.9, -0.5, 0.67, -0.5, CONC, K.concrete);
+    k.cyl(0.26, 0.26, 0.5, 18, 0.85, 0.2, -0.75, STEEL, K.metal); k.cone(0.27, 0.1, 18, 0.85, 0.7, -0.75, STEEL, K.metal); mech(k, 0.75, 0.06, 0.55); mech(k, 0.15, 0.06, 0.8); for (let j = 0; j < 3; j++) k.add(new THREE.BoxGeometry(0.44, 0.03, 0.7), mat4(-1.0 + j * 0.5, 0.25, 0.75, 0.5), '#16233f', K.metal); k.cyl(0.015, 0.01, 1.1, 5, -0.8, 0.7, -0.6, STEEL, K.metal); out.push(k.build()); }
+  { const k = new Kit(25); k.prism(4, 2.86, 0.06, 0, '#77746e', K.paving); for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.4, 0); k.box(2.86, 0.3, 0.08, x, 0, z, '#aaa499', K.concrete, ry); } k.box(1.7, 0.7, 1.5, 0, 0.05, -0.3, '#8c9096', K.metal); k.box(1.8, 0.06, 1.6, 0, 0.75, -0.3, CONC, K.concrete);
+    for (const x of [-0.9, 0, 0.9]) mech(k, x, 0.06, 0.85); k.cyl(0.62, 0.62, 0.05, 32, 0, 0.9, -0.3, '#5d6066', K.concrete); for (const a of [0, 1.57, 3.14, 4.71]) k.cyl(0.03, 0.03, 0.12, 6, Math.cos(a) * 0.5, 0.8, -0.3 + Math.sin(a) * 0.5, STEEL, K.metal); k.add(new THREE.TorusGeometry(0.5, 0.018, 4, 36), mat4(0, 0.96, -0.3, Math.PI / 2), '#e8e4da'); for (const x of [-0.12, 0.12]) k.box(0.045, 0.012, 0.38, x, 0.951, -0.3, '#e8e4da'); k.box(0.24, 0.012, 0.045, 0, 0.951, -0.3, '#e8e4da'); for (const x of [-1.2, 1.2]) { k.cyl(0.02, 0.01, 1.3, 5, x, 0.2, -1.2, STEEL, K.metal); k.ball(0.05, x, 1.52, -1.2, '#ff3020', K.glow); } out.push(k.build()); }
+  { const k = new Kit(26); k.prism(24, 3.0, 0.5, 0, '#8d949e', K.metal); let y = 0.5; for (const [w, h] of [[2.5, 0.8], [1.9, 0.75], [1.25, 0.65]]) { k.prism(20, w, h, y, '#20242b'); for (let i = 0; i < 20; i++) { const ry = (i / 20) * Math.PI * 2; k.box(w * Math.tan(Math.PI / 20) * 2 * 0.5, h * 0.86, 0.02, Math.sin(ry) * w / 2, y, Math.cos(ry) * w / 2, '#fff', K.glass, ry); } k.prism(20, w * 1.04, h * 0.12, y + h * 0.88, STEEL, K.metal); y += h; } k.prism(20, 1.27, 0.04, y - 0.66, '#fff', K.neon); mast(k, y, 3.0, 0.16); out.push(k.build()); }
+  { const k = new Kit(27); k.prism(24, 3.3, 0.35, 0, '#7f8792', K.metal); k.prism(24, 2.2, 1.9, 0.3, '#20242b', K.metal, 1.1); // 敞开式格栅塔冠
+    for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2, hh = 2.7 + 0.9 * Math.cos(a); k.add(new THREE.BoxGeometry(0.06, hh, 0.16), mat4(0, 0, 0, 0, a).multiply(mat4(0, hh / 2 + 0.2, 1.42, -0.13)), '#aab2bc', K.metal); } for (const [y, r] of [[0.9, 1.5], [1.7, 1.38]]) k.add(new THREE.TorusGeometry(r, 0.035, 5, 48), mat4(0, y, 0, Math.PI / 2), '#aab2bc', K.metal); k.add(new THREE.TorusGeometry(1.56, 0.035, 5, 48), mat4(0, 0.42, 0, Math.PI / 2), '#fff', K.neon); mast(k, 2.1, 3.9, 0.2); out.push(k.build()); }
+  { const k = new Kit(28); let y = 0; // 层层收分的装饰艺术塔冠
+    for (const [w, h] of [[3.5, 1.1], [2.75, 1.05], [2.0, 1.0], [1.3, 0.95]]) { k.prism(8, w * 0.97, h, y, '#20242b'); for (let i = 0; i < 8; i++) { const ry = (i / 8) * Math.PI * 2, sw = w * Math.tan(Math.PI / 8), s = Math.sin(ry), c = Math.cos(ry); k.box(sw, h * 0.84, 0.02, s * w / 2, y, c * w / 2, '#fff', K.glass, ry); for (let j = 0; j < 5; j++) { const t = (j / 4 - 0.5) * sw; k.box(0.045, h * 1.12, 0.1, s * (w / 2 + 0.03) + c * t, y, c * (w / 2 + 0.03) - s * t, '#cdb17f', K.metal, ry); } } k.prism(8, w * 1.05, 0.1, y + h * 0.86, '#d9bd88', K.metal); k.prism(8, w * 1.06, 0.03, y + h * 0.96, '#fff', K.neon); y += h; }
+    k.prism(8, 0.9, 1.1, y, '#cdb17f', K.metal, 0.3); mast(k, y + 1.0, 3.2, 0.15); out.push(k.build()); }
+  for (const [i, g] of out.entries()) { g.computeBoundingBox(); CROWN_H[i] = g.boundingBox.max.y; }
   return out;
 }
-export const CROWN_H = [2.1, 1.3, 1.6, 1.5, 3.1, 5.2, 6.1, 7.2];
 
-// 裙楼（4 级以上压在一层外面的大堂）
+// 裙楼：石材柱廊 + 通高玻璃大堂 + 雨棚
 export function podiumGeo() {
-  const k = new Kit(31), W = 3.9;
-  k.box(W, 0.9, W, 0, 0, 0, '#efe6dc', K.tint); k.box(W + 0.2, 0.14, W + 0.2, 0, 0.9, 0, '#fff', K.clan);
-  for (let i = 0; i < 4; i++) { const ry = i * Math.PI / 2, s = Math.sin(ry), c = Math.cos(ry); for (const t of [-1.35, -0.45, 0.45, 1.35]) k.box(0.7, 0.6, 0.06, s * (W / 2) + c * t, 0.12, c * (W / 2) - s * t, '#fff', K.lamp, ry); }
-  return k.build();
+  const k = new Kit(31), W = 4.3, H = 0.95; k.box(W - 0.2, H, W - 0.2, 0, 0, 0, '#20242b'); k.box(W, 0.2, W, 0, H - 0.2, 0, '#b8ab95', K.concrete); k.box(W + 0.3, 0.07, W + 0.3, 0, 0, 0, '#a9a49b', K.paving);
+  for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, W / 2 - 0.09, 0); k.box(W - 0.2, H - 0.2, 0.02, x, 0.02, z, '#fff', K.glass, ry); for (let j = 0; j <= 7; j++) { const [cx, cz] = at(i, W / 2 - 0.06, (j / 7 - 0.5) * (W - 0.14)); k.box(0.14, H - 0.15, 0.14, cx, 0, cz, '#b8ab95', K.concrete, ry); } const [lx, lz] = at(i, W / 2 + 0.005, 0); k.box(W - 0.1, 0.03, 0.02, lx, H - 0.14, lz, '#fff', K.neon, ry); }
+  k.box(1.5, 0.05, 0.6, 0, 0.66, W / 2 + 0.25, STEEL, K.metal); for (const x of [-0.65, 0.65]) k.cyl(0.025, 0.025, 0.66, 8, x, 0, W / 2 + 0.48, STEEL, K.metal); k.box(1.4, 0.015, 0.5, 0, 0.645, W / 2 + 0.25, '#fff', K.lamp); return k.build();
 }
 
-// ---------- 浮空岛 ----------
+// ---------- 浮空岛：细分岩体，草地与铺装 ----------
 export function islandGeo(tier) {
-  const k = new Kit(40 + tier), r = k.r, R = 3.5, N = 18, rings = [[0, 1], [-0.45, 1.05], [-1.3, 0.9], [-2.5, 0.66], [-3.9, 0.38], [-5.2, 0.14]];
-  const pts = rings.map(([y, s], j) => Array.from({ length: N }, (_, i) => { const a = (i / N) * Math.PI * 2, n = j < 1 ? 1 : 0.84 + r() * 0.32; return new THREE.Vector3(Math.cos(a) * R * s * n, y + (j > 1 ? (r() - 0.5) * 0.7 : 0), Math.sin(a) * R * s * n); }));
-  const cols = [['#7fc65a', '#c9855f', '#a8654f', '#8a4f4c', '#6d4048'], ['#63b86a', '#c08a72', '#9c6a66', '#7e5260', '#5f4056'], ['#8f8aa8', '#8f7f9c', '#74658a', '#5c4f78', '#483e66'], ['#ffd27a', '#b78fd0', '#8f6bb5', '#6d5097', '#4d3b7a']][tier];
-  const tri = (a, b, c, col, kind) => k.add(new THREE.BufferGeometry().setFromPoints([a, b, c]), null, col, kind);
-  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < N; i++) { const i2 = (i + 1) % N, a = pts[j][i], b = pts[j][i2], c = pts[j + 1][i], d = pts[j + 1][i2]; tri(a, b, c, cols[j]); tri(b, d, c, cols[j]); }
-  const tip = new THREE.Vector3(0, -6.1, 0), mid = new THREE.Vector3(0, 0.02, 0);
-  for (let i = 0; i < N; i++) { const i2 = (i + 1) % N; tri(pts[5][i], pts[5][i2], tip, cols[4]); tri(pts[0][i2], pts[0][i], mid, tier < 2 ? LEAF[tier] : tier === 2 ? '#c9c4d8' : '#f3dca8'); }
-  // 悬浮碎石
-  for (let i = 0; i < 6; i++) { const a = r() * 7, d = 3 + r() * 1.4; k.ball(0.14 + r() * 0.24, Math.cos(a) * d, -1.6 - r() * 2.6, Math.sin(a) * d, cols[2], K.color, 0.8, 0); }
-  const tree = (x, z, s) => { k.cyl(0.07 * s, 0.05 * s, 0.5 * s, 5, x, 0, z, WOOD); if (r() < 0.5) { k.cone(0.42 * s, 0.7 * s, 7, x, 0.4 * s, z, LEAF[2]); k.cone(0.32 * s, 0.6 * s, 7, x, 0.8 * s, z, LEAF[0]); } else { k.ball(0.4 * s, x, 0.8 * s, z, LEAF[Math.floor(r() * 3)], K.color, 1.1); k.ball(0.26 * s, x + 0.2 * s, 1.1 * s, z, LEAF[1]); } };
-  const spots = [[2.6, 1.3], [-2.6, 1.5], [2.5, -1.7], [-2.4, -1.9], [0.4, -2.9], [-3, -0.2], [3.05, -0.1]];
-  spots.slice(0, [6, 7, 4, 4][tier]).forEach(([x, z]) => tree(x, z, 0.8 + r() * 0.5));
-  if (tier === 0) { for (let i = -7; i <= 7; i++) { const a = Math.PI / 2 + i * 0.16; if (Math.abs(i) < 2) continue; k.box(0.1, 0.34, 0.1, Math.cos(a) * 3.15, 0, Math.sin(a) * 3.15, '#fff'); } k.box(0.5, 0.05, 2, 0, 0, 2.2, '#e8cfa0'); }
-  else { k.prism(24, 5.1, 0.06, 0, tier === 3 ? '#fff' : '#e6dcd2', tier === 3 ? K.gold : K.color); k.box(0.9, 0.08, 2.2, 0, 0, 2.3, '#f2e8de');
-    for (const a of [0.9, 2.2, 3.9, 5.4]) { const x = Math.cos(a) * 2.95, z = Math.sin(a) * 2.95; k.cyl(0.035, 0.035, 0.8, 5, x, 0, z, DARK); k.ball(0.12, x, 0.88, z, '#fff', K.lamp); } }
-  if (tier >= 2) k.add(new THREE.TorusGeometry(3.42, 0.06, 5, 48), mat4(0, 0.08, 0, Math.PI / 2), '#fff', K.neon);
+  const k = new Kit(40 + tier), r = k.r, R = 3.55, N = 56, J = 16, ph = [r() * 6, r() * 6, r() * 6];
+  const pt = (i, j) => { const a = (i % N) / N * Math.PI * 2, v = j / J, rag = 1 + 0.06 * Math.sin(a * 3 + ph[0]) + 0.05 * Math.sin(a * 7 + ph[1] + v * 5) + 0.05 * Math.sin(a * 13 + ph[2] - v * 9); const y = -6.3 * v ** 1.15 * (1 + 0.1 * (1 - v) * Math.sin(a * 2 + ph[1])), s = (1 - v) ** 0.72 * (1 - 0.16 * Math.sin(v * 3.1)) + 0.02, ledge = 1 + 0.07 * Math.sin(v * 21 + Math.sin(a * 2) * 2); return new THREE.Vector3(Math.cos(a) * R * s * rag * ledge, y, Math.sin(a) * R * s * rag * ledge); };
+  const tri = (a, b, c, col, kind) => k.add(new THREE.BufferGeometry().setFromPoints([a, b, c]), null, col, kind), top = tier < 2 ? [null, K.grass] : ['#a39d94', K.paving];
+  for (let j = 0; j < J; j++) for (let i = 0; i < N; i++) { const a = pt(i, j), b = pt(i + 1, j), c = pt(i, j + 1), d = pt(i + 1, j + 1); tri(a, b, c, '#9a8a78', K.rock); tri(b, d, c, '#9a8a78', K.rock); }
+  const mid = new THREE.Vector3(0, 0.02, 0); for (let i = 0; i < N; i++) tri(pt(i + 1, 0), pt(i, 0), mid, top[0] ?? '#fff', top[1]);
+  for (let i = 0; i < 7; i++) { const a = r() * 7, d = 2.7 + r() * 1.3; k.ball(0.1 + r() * 0.2, Math.cos(a) * d, -2 - r() * 3, Math.sin(a) * d, '#8d7f70', K.rock, 0.8); }
+  const blob = (x, y, z, s, c) => { const g = new THREE.IcosahedronGeometry(s, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), n = 1 + 0.16 * Math.sin(v.x * 17 / s * 0.3 + x) * Math.sin(v.y * 21 / s * 0.3) + 0.12 * Math.sin(v.z * 27 / s * 0.3 + z); p.setXYZ(i, v.x * n, v.y * n * 0.85, v.z * n); } k.add(g, mat4(x, y, z), c, K.leaf); };
+  const tree = (x, z, s) => { k.cyl(0.05 * s, 0.03 * s, 0.6 * s, 7, x, 0, z, '#5a4634', K.wood); const c = ['#5c7a34', '#4c6b2e', '#6b8138'][Math.floor(r() * 3)]; for (let i = 0; i < 6; i++) { const a = i * 1.05 + r(), d = i ? 0.2 * s : 0; blob(x + Math.cos(a) * d, (0.66 + r() * 0.4) * s, z + Math.sin(a) * d, (0.2 + r() * 0.1) * s, c); } };
+  const spots = tier < 2 ? [[2.5, 1.35], [-2.5, 1.5], [2.35, -1.7], [-2.3, -1.9], [0.3, -2.75], [-2.9, -0.2], [2.9, -0.2]] : [[2.65, 1.5], [-2.65, 1.5], [2.5, -1.75], [-2.5, -1.75], [1.3, 2.8], [-1.3, 2.8]];
+  spots.forEach(([x, z]) => { const s = tier < 2 ? 0.95 + r() * 0.5 : 0.6 + r() * 0.15; if (tier >= 2) k.cyl(0.2, 0.2, 0.09, 14, x, 0, z, CONC, K.concrete); tree(x, z, s); });
+  if (tier === 0) k.box(0.45, 0.03, 1.9, 0, 0.01, 2.1, '#8f7d63', K.plaster); else if (tier === 1) { k.prism(40, 4.9, 0.03, 0, '#a59c90', K.paving); k.box(0.7, 0.035, 1.2, 0, 0, 2.8, '#a59c90', K.paving); }
+  for (let i = 0; i < 26; i++) { if (tier < 2 && Math.abs(i - 6.5) < 1.2) continue; const a = (i / 26) * Math.PI * 2; if (tier === 0) { if (i % 2) k.box(0.05, 0.28, 0.05, Math.cos(a) * 3.15, 0, Math.sin(a) * 3.15, WOOD, K.wood); } else k.cyl(0.014, 0.014, 0.24, 5, Math.cos(a) * 3.25, 0, Math.sin(a) * 3.25, STEEL, K.metal); }
+  if (tier) { k.add(new THREE.TorusGeometry(3.25, 0.014, 4, 64), mat4(0, 0.24, 0, Math.PI / 2), STEEL, K.metal); for (const a of [0.9, 2.2, 3.9, 5.4]) { const x = Math.cos(a) * 2.95, z = Math.sin(a) * 2.95; k.cyl(0.022, 0.016, 0.72, 6, x, 0, z, DARK, K.metal); k.box(0.22, 0.03, 0.08, x, 0.72, z, DARK, K.metal, -a); k.box(0.18, 0.015, 0.06, x, 0.705, z, '#fff', K.lamp, -a); } }
   return k.build();
 }
 
 // ---------- 小物件 ----------
 export function propGeos() {
   const P = {};
-  { const k = new Kit(51); k.box(0.42, 0.22, 0.24, 0, -0.11, 0, '#fff', K.clan); for (const x of [-0.1, 0.1]) k.cyl(0.065, 0.065, 0.06, 8, x, 0.11, 0, '#fff', K.clan); P.brick = k.build(); }
-  { // 喷气背包小工人
-    const k = new Kit(52); k.ball(0.2, 0, 0.36, 0, '#ffd3a8'); k.add(new THREE.SphereGeometry(0.225, 10, 6, 0, 7, 0, 1.5), mat4(0, 0.38, 0), '#ffc72e'); k.cyl(0.27, 0.27, 0.035, 12, 0, 0.38, 0.03, '#ffc72e');
-    k.box(0.05, 0.07, 0.03, -0.08, 0.3, 0.18, '#2c2038'); k.box(0.05, 0.07, 0.03, 0.08, 0.3, 0.18, '#2c2038'); k.box(0.3, 0.28, 0.2, 0, -0.08, 0, '#fff', K.clan); k.box(0.11, 0.17, 0.13, -0.08, -0.24, 0, '#3a4a8a'); k.box(0.11, 0.17, 0.13, 0.08, -0.24, 0, '#3a4a8a');
-    k.box(0.08, 0.08, 0.3, -0.2, 0.06, 0.12, '#ffd3a8'); k.box(0.08, 0.08, 0.3, 0.2, 0.06, 0.12, '#ffd3a8'); k.box(0.42, 0.2, 0.22, 0, 0.02, 0.36, '#fff', K.clan); k.cyl(0.07, 0.07, 0.3, 7, -0.09, -0.08, -0.17, '#dde'); k.cyl(0.07, 0.07, 0.3, 7, 0.09, -0.08, -0.17, '#dde');
-    k.add(new THREE.ConeGeometry(0.06, 0.24, 6), mat4(-0.09, -0.2, -0.17, Math.PI), '#ff9a3c', K.glow); k.add(new THREE.ConeGeometry(0.06, 0.24, 6), mat4(0.09, -0.2, -0.17, Math.PI), '#ff9a3c', K.glow); P.worker = k.build(); }
-  { const k = new Kit(53), Y = '#ffc02e'; // 塔吊
-    k.box(0.16, 2.3, 0.16, 0, -0.6, 0, Y); for (let i = 0; i < 5; i++) k.box(0.24, 0.05, 0.24, 0, -0.4 + i * 0.45, 0, Y); k.box(3.1, 0.12, 0.14, 1.05, 1.65, 0, Y); k.box(0.3, 0.3, 0.26, 0.05, 1.3, 0.16, '#fff', K.window); k.box(0.45, 0.36, 0.3, -0.5, 1.4, 0, DARK); k.box(0.1, 0.5, 0.1, 0, 1.7, 0, Y);
-    k.box(0.025, 1.0, 0.025, 2.2, 0.65, 0, DARK); k.box(0.42, 0.24, 0.3, 2.2, 0.42, 0, '#fff', K.clan); k.ball(0.07, 2.6, 1.84, 0, '#f43', K.glow); P.crane = k.build(); }
+  { const k = new Kit(51); k.box(0.42, 0.2, 0.22, 0, -0.1, 0, '#b5573c', K.brick); P.brick = k.build(); }
+  { // 工程无人机：四旋翼、航灯、吊运砖垛
+    const k = new Kit(52); k.box(0.26, 0.09, 0.34, 0, 0, 0, '#3a3e45', K.metal); k.box(0.16, 0.05, 0.2, 0, 0.09, 0, '#fff', K.clan); k.ball(0.045, 0, 0, 0.2, '#111318', K.metal);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) { k.box(0.3, 0.03, 0.04, x * 0.2, 0.05, z * 0.2, '#50555d', K.metal, -x * z * 0.78); k.cyl(0.035, 0.035, 0.07, 8, x * 0.31, 0.05, z * 0.31, DARK, K.metal); k.cyl(0.15, 0.15, 0.006, 18, x * 0.31, 0.125, z * 0.31, '#9aa0a8', K.metal); k.ball(0.022, x * 0.31, 0.035, z * 0.31, z > 0 ? '#50ff90' : '#ff4030', K.glow); }
+    for (const x of [-0.11, 0.11]) k.box(0.008, 0.26, 0.008, x, -0.26, 0, DARK); k.box(0.36, 0.16, 0.24, 0, -0.42, 0, '#a4593f', K.brick); P.worker = k.build(); }
+  { const k = new Kit(53), Y = '#d9a021', bar = (a, b, w = 0.03) => { const d = b.clone().sub(a), m = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), new THREE.Vector3(1, 1, 1)); k.add(new THREE.BoxGeometry(w, d.length(), w), m, Y, K.metal); }, V = (x, y, z) => new THREE.Vector3(x, y, z); // 桁架塔吊
+    const q = 0.1; for (const x of [-q, q]) for (const z of [-q, q]) bar(V(x, -0.6, z), V(x, 1.7, z)); for (let i = 0; i < 9; i++) { const y = -0.6 + i * 0.25, s = i % 2 ? 1 : -1; bar(V(-q * s, y, q), V(q * s, y + 0.25, q), 0.018); bar(V(-q * s, y, -q), V(q * s, y + 0.25, -q), 0.018); bar(V(q, y, -q * s), V(q, y + 0.25, q * s), 0.018); bar(V(-q, y, -q * s), V(-q, y + 0.25, q * s), 0.018); }
+    bar(V(-0.7, 1.7, -0.08), V(2.6, 1.7, -0.08)); bar(V(-0.7, 1.7, 0.08), V(2.6, 1.7, 0.08)); bar(V(0.1, 1.88, 0), V(2.5, 1.84, 0)); for (let i = 0; i < 12; i++) { const x = 0.15 + i * 0.2; bar(V(x, 1.7, 0.08), V(x + 0.1, 1.86, 0), 0.016); bar(V(x + 0.1, 1.86, 0), V(x + 0.2, 1.7, -0.08), 0.016); } bar(V(0, 1.7, 0), V(0, 2.25, 0), 0.05); bar(V(0, 2.25, 0), V(2, 1.86, 0), 0.012); bar(V(0, 2.25, 0), V(-0.65, 1.72, 0), 0.012);
+    k.box(0.2, 0.24, 0.18, 0.12, 1.42, 0.18, '#fff', K.window); k.box(0.32, 0.26, 0.22, -0.58, 1.42, 0, CONC, K.concrete); k.box(0.012, 1.0, 0.012, 2.1, 0.7, 0, DARK); k.box(0.4, 0.05, 0.08, 2.1, 0.66, 0, '#8a5a44', K.metal); k.ball(0.045, 0, 2.28, 0, '#ff3020', K.glow); P.crane = k.build(); }
   { const k = new Kit(54); for (let i = 0; i < 12; i++) k.add(new THREE.SphereGeometry(1.5, 3, 10, (i / 12) * Math.PI * 2, Math.PI / 6), mat4(0, 2.4, 0, 0, 0, 0, 1, 1.12, 1), ['#fff3e0', '#fff'][i % 2], i % 2 ? K.clan : K.color);
     k.cyl(0.3, 0.45, 0.5, 8, 0, 0.5, 0, '#fff', K.clan); k.box(0.55, 0.4, 0.55, 0, -0.35, 0, WOOD); for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(0.03, 0.6, 0.03, a * 0.24, 0, b * 0.24, DARK); k.ball(0.16, 0, 0.3, 0, '#ffb04a', K.glow); P.balloon = k.build(); }
   { const k = new Kit(55); k.cyl(0.95, 1.05, 0.42, 20, 0, 0, 0, '#fff', K.gold); for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; k.cone(0.3, 0.85, 4, Math.cos(a) * 0.86, 0.35, Math.sin(a) * 0.86, '#fff', K.gold, -a); k.ball(0.13, Math.cos(a) * 0.86, 1.26, Math.sin(a) * 0.86, i % 2 ? '#ff5d7e' : '#7fe9ff', K.glow); k.ball(0.11, Math.cos(a) * 1.05, 0.2, Math.sin(a) * 1.05, i % 2 ? '#7fe9ff' : '#ff5d7e', K.glow); } P.crown = k.build(); }
@@ -172,7 +151,5 @@ export function propGeos() {
       k.add(new THREE.ConeGeometry(0.14, 1.5, 6), mat4(s * 0.45, 0.95, -0.5, -0.9, 0, s * -0.3), '#fff6d8'); k.add(new THREE.ConeGeometry(0.28, 1.2, 4), mat4(s * 0.85, 0.1, -0.5, -1.4, s * 0.5, 0), '#ff5330', K.glow); k.add(new THREE.CylinderGeometry(0.02, 0.05, 2, 5), mat4(s * 0.75, -0.2, 1.3, -0.9, 0, s * -1.1), '#ffe9b0', K.glow); k.cone(0.07, 0.22, 5, s * 0.3, -0.5, 1.3, '#fff'); } P.dragonHead = k.build(); }
   { const k = new Kit(62); for (const s of [-1, 1]) k.add(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0.16), new THREE.Vector3(0, 0, -0.16), new THREE.Vector3(s * 0.6, 0.14, -0.05)]), null, '#fff'); P.bird = k.build(); }
   { const k = new Kit(63); k.cyl(0.24, 0.32, 0.6, 8, 0, 0, 0, '#ff8a3c', K.glow); P.lantern = k.build(); }
-  { const k = new Kit(64); k.box(0.14, 0.09, 0.4, 0, 0, 0, '#fff', K.neon); P.car = k.build(); }
-  { const k = new Kit(65); k.box(1, 1, 1, 0, -0.5, 0, '#fff', K.clan); P.voxel = k.build(); const g = new Kit(66); g.box(1, 1, 1, 0, -0.5, 0, '#fff8e8', K.sign); P.voxelGlow = g.build(); }
   return P;
 }

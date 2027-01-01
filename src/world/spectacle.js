@@ -33,7 +33,7 @@ export class Spectacle {
   }
   beam(v, color, w = 3, dur = 2, h = 70) {
     const m = this.beams.find((b) => !b.visible); if (!m) return; m.visible = true; m.material.uniforms.c.value.copy(color);
-    this.run(dur, (k, dt) => { m.position.copy(v.pos); m.scale.set(w * (0.6 + 0.4 * Math.sin(k * Math.PI)), h, w * (0.6 + 0.4 * Math.sin(k * Math.PI))); m.material.uniforms.a.value = Math.sin(k * Math.PI) * 1.1; m.material.uniforms.t.value += dt; }, () => { m.visible = false; });
+    this.run(dur, (k, dt) => { m.position.copy(v.pos); m.scale.set(w * (0.6 + 0.4 * Math.sin(k * Math.PI)), h, w * (0.6 + 0.4 * Math.sin(k * Math.PI))); m.material.uniforms.a.value = Math.sin(k * Math.PI) * 0.6; m.material.uniforms.t.value += dt; }, () => { m.visible = false; });
   }
   firework(pos, colors = RAINBOW) {
     const c = colors[Math.floor(Math.random() * colors.length)], c2 = colors[Math.floor(Math.random() * colors.length)];
@@ -57,7 +57,7 @@ export class Spectacle {
     m = new THREE.Mesh(this.shieldGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { c: { value: v.color.clone().lerp(C.cyan, 0.6) }, a: { value: 0 }, t: { value: 0 } },
       vertexShader: 'varying vec3 n,e,w; void main(){ vec4 m = modelViewMatrix * vec4(position,1.); n = normalize(normalMatrix * normal); e = normalize(-m.xyz); w = (modelMatrix * vec4(position,1.)).xyz; gl_Position = projectionMatrix * m; }',
       fragmentShader: `varying vec3 n,e,w; uniform vec3 c; uniform float a,t; float hx(vec2 p){ p *= vec2(1., 1.1547); p.x += mod(floor(p.y), 2.) * .5; p = abs(fract(p) - .5); return smoothstep(.40, .49, max(p.x * .9 + p.y * .5, p.y)); }
-        void main(){ float f = pow(1. - abs(dot(n, e)), 2.2); float g = hx(vec2(atan(n.x, n.z) * 2.6, w.y * .8)); float s = smoothstep(.12, 0., abs(fract(w.y * .05 - t * .35) - .5)); gl_FragColor = vec4(c * (f * .9 + g * (.12 + f * .4) + s * .22) * a, 1.); }` }));
+        void main(){ float f = pow(1. - abs(dot(n, e)), 2.2); float g = hx(vec2(atan(n.x, n.z) * 2.6, w.y * .8)); float s = smoothstep(.12, 0., abs(fract(w.y * .05 - t * .35) - .5)); gl_FragColor = vec4(c * (f * .4 + g * (.05 + f * .3) + s * .1) * a, 1.); }` }));
     m.userData = { born: 0 }; m.frustumCulled = false; this.scene.add(m); this.shields.set(v, m); this.ring(v.pos, C.cyan, 9);
   }
   punch(a, b, blocked, done) {

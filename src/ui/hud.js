@@ -67,7 +67,7 @@ export class Hud {
 
   #nameChip(c) { const e = el('b', 'nm', c.name); e.style.setProperty('--c', c.color); return e; }
   #chase() {
-    const g = this.game, r = g.ranking, ev = g.event, box = this.a.chase, left = ev ? Math.ceil(ev.until - g.time) : 0;
+    const g = this.game, r = [...g.ranking].sort((a, b) => b.bricks - a.bricks || a.rank - b.rank), ev = g.event, box = this.a.chase, left = ev ? Math.ceil(ev.until - g.time) : 0;
     box.className = `chase ${ev ? `ev ev-${ev.type}` : ''}`; box.hidden = g.phase !== 'live' || !r.length;
     if (!r.length) return;
     const bar = (pct, a, b) => { const e = el('div', 'bar', el('i')); e.firstChild.style.width = `${pct}%`; e.style.setProperty('--a', a); e.style.setProperty('--b', b); return e; };
