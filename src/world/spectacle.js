@@ -85,7 +85,7 @@ export class Spectacle {
     }, () => { this.ring(v.build, C.cyan, 12); this.firework(v.top, [C.cyan, v.color, C.white]); });
   }
   dragon(v) {
-    const SEG = 64, at = (d, o) => { const h = v.topY + 7, turns = Math.max(2.4, h / 9), u = clamp(d, 0, 1), a = u * turns * Math.PI * 2, r = 4.1 - u * 1.1 + Math.sin(d * 40) * 0.12; if (d > 1) return o.set(v.pos.x + Math.cos(a + (d - 1) * 9) * (3 + (d - 1) * 9), v.pos.y + h + (d - 1) * 42, v.pos.z + Math.sin(a + (d - 1) * 9) * (3 + (d - 1) * 9)); return o.set(v.pos.x + Math.cos(a) * r, v.pos.y - 7 + u * (h + 7) + Math.min(0, d) * 40, v.pos.z + Math.sin(a) * r); };
+    const SEG = 64, at = (d, o) => { const h = v.topY + 7, turns = Math.max(2.4, h / 9), u = clamp(d, 0, 1), a = u * turns * Math.PI * 2, r = 4.1 * (v.wide ?? 1) - u * 1.1 + Math.sin(d * 40) * 0.12; if (d > 1) return o.set(v.pos.x + Math.cos(a + (d - 1) * 9) * (3 + (d - 1) * 9), v.pos.y + h + (d - 1) * 42, v.pos.z + Math.sin(a + (d - 1) * 9) * (3 + (d - 1) * 9)); return o.set(v.pos.x + Math.cos(a) * r, v.pos.y - 7 + u * (h + 7) + Math.min(0, d) * 40, v.pos.z + Math.sin(a) * r); };
     this.beam(v, C.gold, 5, 7, 100); this.hooks.shake(0.6);
     const len = Math.max(0.3, Math.min(0.62, 34 / (v.topY + 26))); let drop = 0;
     this.run(7.6, (k, dt) => {
@@ -101,7 +101,7 @@ export class Spectacle {
     for (const f of run) { f.t += dt; const k = Math.min(1, f.t / f.dur); f.tick(k, dt); if (k < 1) this.list.push(f); else f.end?.(); }
     for (const [v, m] of this.shields) {
       const on = v.clan.shieldUntil > gameTime && !v.gone, u = m.material.uniforms; m.userData.born += dt; u.t.value += dt; u.a.value += ((on ? 1 : 0) - u.a.value) * Math.min(1, dt * 5);
-      const h = v.topY * 0.5; m.position.set(v.pos.x, v.pos.y + h, v.pos.z); m.scale.set(3.7, (v.topY + 3) / 3, 3.7);
+      const h = v.topY * 0.5; m.position.set(v.pos.x, v.pos.y + h, v.pos.z); m.scale.set(3.7 * (v.wide ?? 1), (v.topY + 3) / 3, 3.7 * (v.wide ?? 1));
       if (!on && u.a.value < 0.03) { this.#drop(m); this.shields.delete(v); }
     }
   }

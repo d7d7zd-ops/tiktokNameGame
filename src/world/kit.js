@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // 面片类型：同一个材质画完整个世界，靠 aKind 区分表现
 export const K = { color: 0, window: 1, clan: 2, neon: 3, lamp: 4, tint: 5, gold: 6, glow: 7, sign: 8,
-  brick: 9, concrete: 10, tile: 11, thatch: 12, wood: 13, rock: 14, grass: 15, leaf: 16, glass: 17, metal: 18, paving: 19, plaster: 20 };
+  brick: 9, concrete: 10, tile: 11, thatch: 12, wood: 13, rock: 14, grass: 15, leaf: 16, glass: 17, metal: 18, paving: 19, plaster: 20, facade: 21, stone: 22, clanTile: 23 };
 
 export const uniforms = { uNight: { value: 0 }, uLit: { value: 0.4 }, uTime: { value: 0 } };
 
@@ -48,15 +48,16 @@ toy.onBeforeCompile = (s) => {
       int kind = int(vKind + 0.5); float cs = floor(vCell * 997. + .5) * .37 + vFx.x * 13.7;
       vec3 tl = abs(vNo.y) > .95 ? vec3(1., 0., 0.) : normalize(cross(vec3(0., 1., 0.), vNo)); vec2 q = vec2(dot(vObj, tl), dot(vObj, cross(vNo, tl)));
       float far = smoothstep(.02, .16, fwidth(q.x) + fwidth(q.y)); vec3 base = diffuseColor.rgb; float grime = fb(q * 1.7 + cs);
+      float show = uNight * (.1 + .9 * pow(.5 + .5 * sin(vWp.y * .42 - uTime * .9 + vClan.r * 20.), 5.)); // 夜间自下而上的家族色灯光秀
       if (kind == 1 || kind == 17) {
         bool wall = kind == 17; float rooms = wall ? max(1., floor(vPwh.x / .5 + .5)) : 1., rx = vPuv.x * rooms, id = cs + floor(rx) * 1.37, lit = step(h1(id), uLit * (wall ? .85 : 1.));
         vec3 in_ = room(vec2(fract(rx), vPuv.y), vec2(vPwh.x / rooms, vPwh.y), id, lit);
         float bl = h1(id + 11.), blind = step(.72, bl) * step(1. - (bl - .6) * 1.5, vPuv.y); in_ = mix(in_, vec3(.75, .7, .62) * (lit > .5 ? .2 + .8 * uNight : .03) * (.85 + .15 * sin(vPuv.y * vPwh.y * 260.)), blind);
-        float pal = h1(dot(vClan, vec3(3.1, 7.7, 5.3))); vec3 tint = pal < .3 ? vec3(.14, .27, .42) : pal < .55 ? vec3(.13, .3, .31) : pal < .78 ? vec3(.24, .28, .34) : vec3(.32, .23, .15); tint = mix(tint, vClan, .1);
+        bool own = base.r + base.g + base.b < 2.9; float pal = h1(dot(vClan, vec3(3.1, 7.7, 5.3))); vec3 tint = pal < .3 ? vec3(.14, .27, .42) : pal < .55 ? vec3(.13, .3, .31) : pal < .78 ? vec3(.24, .28, .34) : vec3(.32, .23, .15); tint = own ? base : mix(tint, vClan, .1);
         float cols = wall ? max(1., floor(vPwh.x / .17 + .5)) : vPwh.x > .5 ? 3. : 2.; float m = max(seam(vPuv.x * cols, wall ? .045 : .05), wall ? seam(vPuv.y, .03) : max(seam(vPuv.x, .05), seam(vPuv.y, .05)));
         if (!wall) m = max(m, seam((vPuv.y - .7) , .03)); float pid = floor(vPuv.x * cols) + cs; kTilt = (vec2(h1(pid), h1(pid + 3.)) - .5) * .035;
         vec3 VV = normalize(cameraPosition - vWp); float fr = .2 + .8 * pow(1. - max(dot(VV, vNw), 0.), 4.);
-        base = mix(tint, wall ? vec3(.2, .215, .235) : vec3(.5), m); kRough = mix(.06, .42, m); kMetal = mix(.92, .8, m); kEmit = in_ * (1. - m) * (1. - fr) * (wall ? .95 : 1.1);
+        base = mix(tint, wall ? vec3(.2, .215, .235) : vec3(.5), m); kRough = mix(.11, .42, m); kMetal = mix(.92, .8, m); kEmit = in_ * (1. - m) * (1. - fr) * (wall ? .95 : 1.1); kEmit += vClan * show * m * .9;
       } else if (kind == 2) { base = vClan * (.8 + .25 * grime); kRough = .55; }
       else if (kind == 3) { base = vec3(.06); kEmit = vClan * (.25 + 1.5 * uNight); kRough = .4; }
       else if (kind == 4) { base = vec3(.8); kEmit = vec3(1., .72, .4) * (.12 + 1.5 * uNight); }
@@ -75,12 +76,16 @@ toy.onBeforeCompile = (s) => {
       else if (kind == 18) { base *= .85 + .25 * vn(vec2(q.x * 60., q.y * 1.5)); kMetal = .85; kRough = .34 + .14 * grime; }
       else if (kind == 19) { float g = max(seam(vObj.x / .26, .025), seam(vObj.z / .26, .025)); base *= (.74 + .3 * mix(h2(floor(vObj.xz / .26)), .5, far)) * (.8 + .35 * grime) * (1. - .45 * g); kRough = .8; }
       else if (kind == 20) { base *= .78 + .34 * grime; base *= 1. - .2 * smoothstep(.35, 0., vObj.y) * grime; kBump = vn(q * 30.) * .003; kRough = .93; }
+      else if (kind == 21) { float g = max(seam(q.x / .3, .02), seam(vPuv.y, .03)); base = mix(vClan * (.62 + .25 * grime), vec3(.06), g); kMetal = .35; kRough = .38; kEmit = vClan * (.28 * uNight + show * .9) * (1. - g); }
+      else if (kind == 22) { base *= .8 + .3 * grime; base *= 1. - .3 * seam(q.y / .25, .02); kRough = .88; kEmit = mix(vec3(1., .66, .34), vClan, .25) * (.05 * uNight + show * .3); }
+      else if (kind == 23) { float x = q.x / .11, f = fract(x), e = fract(q.y / .1); base = vClan * .55 * (.7 + .4 * mix(h2(vec2(floor(x), floor(q.y / .1))), .5, far)) * mix(mix(.55, 1.1, smoothstep(0., .3, e)), .9, far); kBump = (sin(f * 3.1416) * .02 + (1. - e) * .01) * (1. - far); kRough = .45; kEmit = vClan * (.1 * uNight + show * .35); }
       diffuseColor.rgb = base;`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kRough;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kMetal;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 g = sign(det) * (dFdx(kBump) * r1 + dFdy(kBump) * r2); normal = normalize(abs(det) * normal - g * (1. - far));
         normal = normalize(normal + (viewMatrix * vec4(vTw * kTilt.x + vBw * kTilt.y, 0.)).xyz); }`)
+    .replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(2.6)); // 压住玻璃高光，避免泛光炸成白斑\n#include <opaque_fragment>')
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += kEmit + mix(vClan, vec3(1.0), 0.45) * vFx.y * 0.55;`);
 };

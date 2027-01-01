@@ -59,7 +59,7 @@ export class Hud {
       const p = world.project(x, y, z); q.el.style.transform = `translate(-50%,0) translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; q.el.style.opacity = vis && p.ok ? 1 : 0; fill?.(q);
     };
     for (const [clan, v] of world.city.views) { if (v.gone) continue;
-      place(clan, v.pos.x, v.pos.y - 0.5, v.pos.z + 3.9 * v.scale, () => { const e = el('div', 'tag', el('i'), el('b', '', clan.name), el('span')); e.style.setProperty('--c', clan.color); return e; },
+      place(clan, v.pos.x, v.pos.y - 0.5, v.pos.z + 3.9 * v.scale * (v.wide ?? 1), () => { const e = el('div', 'tag', el('i'), el('b', '', clan.name), el('span')); e.style.setProperty('--c', clan.color); return e; },
         (q) => { const s = `${v.slot}|${Math.floor(v.shown)}|${v.level}`; if (q.s === s) return; q.s = s; const [i, , f] = q.el.children; i.textContent = v.slot + 1; f.textContent = t('floor', { n: Math.floor(floorsOf(clan.bricks)) }); q.el.classList.toggle('first', v.slot === 0); }); }
     for (let i = world.city.order.length; i < 3 && this.game.phase === 'live'; i++) { const s = SLOTS[i]; place(`open${i}`, s.x * world.city.spread, s.y + 3, s.z, () => el('div', 'tag open', el('b', '', t('wait')), el('span', '', t('waitSub')))); }
     for (const [k, q] of this.tags) if (!seen.has(k)) { q.el.remove(); this.tags.delete(k); }

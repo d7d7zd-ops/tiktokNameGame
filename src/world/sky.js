@@ -29,7 +29,7 @@ export class Sky {
           vec3 c = mix(uHor, uMid, smoothstep(-.1, .035, h)); c = mix(c, uTop, smoothstep(.0, .3, h));
           c = mix(c, uShade * .6, smoothstep(-.12, -.5, h)); // 只在玻璃反射里可见的地平线以下
           float s = max(dot(d, normalize(uSunDir)), 0.);
-          c += uSunC * (pow(s, 900.) * 5. + pow(s, 40.) * .22 + pow(s, 6.) * .07);
+          c += uSunC * (pow(s, 900.) * (5. - 3.4 * uStars) + (pow(s, 40.) * .22 + pow(s, 6.) * .07) * (1. - uStars * .75));
           vec2 az = vec2(atan(d.x, -d.z), h);
           float wisps = smoothstep(.52, .85, fbm(vec2(az.x * 2.2 + uTime * .006, h * 9.))) * smoothstep(.0, .12, h) * smoothstep(.7, .2, h);
           c = mix(c, uLitC, wisps * .42);

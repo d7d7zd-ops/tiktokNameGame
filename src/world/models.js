@@ -15,30 +15,7 @@ function win(k, i, a, t, y, w, h, frame = WHITE, sill = STONE) {
 }
 function door(k, a, t, w, h, color) { const [x, z] = at(0, a + 0.02, t); k.box(w + 0.14, h + 0.07, 0.05, x, 0, z, WHITE, K.plaster); k.box(w, h, 0.08, x, 0, z, color, K.wood); k.ball(0.022, x + w * 0.36, h * 0.48, z + 0.05, '#c9b27a', K.metal); k.box(w + 0.4, 0.07, 0.34, x, 0, z + 0.16, CONC, K.concrete); }
 
-// ---------- 高层标准层：真实比例约 4m 层高、25m 面宽 ----------
-function round(n, W, H, { slab = CONC, slabK = K.metal, sp = 0.1, fin = 0, led = false } = {}) {
-  const k = new Kit(n + W * 10), a = W / 2, side = W * Math.tan(Math.PI / n);
-  k.prism(n, W * 0.985, H, 0, '#20242b'); k.prism(n, W * 1.012, H * sp, 0, slab, slabK);
-  for (let i = 0; i < n; i++) { const ry = (i / n) * Math.PI * 2, s = Math.sin(ry), c = Math.cos(ry);
-    k.box(side, H * (1 - sp), 0.02, s * a, H * sp, c * a, '#fff', K.glass, ry);
-    if (fin) { const e = ry + Math.PI / n, r = a / Math.cos(Math.PI / n); k.box(0.045, H, fin, Math.sin(e) * (r + fin / 2 - 0.02), 0, Math.cos(e) * (r + fin / 2 - 0.02), led && i % 4 === 0 ? '#fff' : slab, led && i % 4 === 0 ? K.neon : K.metal, e); } }
-  return k.build();
-}
-// 矩形或带凹角的平面；cols 为外露柱/竖挺
-function square(W, H, { notch = 0, slab = CONC, slabK = K.concrete, sp = 0.3, cols = 0, colW = 0.08, colD = 0.06, colK = K.concrete, colC = slab, led = false } = {}) {
-  const k = new Kit(W * 100 + cols + notch * 31), w = W - notch * 2;
-  const mass = (x, z, y, h, c, kd) => { k.box(x, h, z, 0, y, 0, c, kd); };
-  mass(W * 0.99, w * 0.99, 0, H, '#20242b', K.color); if (notch) mass(w * 0.99, W * 0.99, 0, H, '#20242b', K.color);
-  mass(W + 0.03, w + 0.03, 0, H * sp, slab, slabK); if (notch) mass(w + 0.03, W + 0.03, 0, H * sp, slab, slabK);
-  for (let i = 0; i < 4; i++) {
-    const [x, z, ry] = at(i, W / 2, 0); k.box(w, H * (1 - sp), 0.02, x, H * sp, z, '#fff', K.glass, ry);
-    if (notch) for (const q of [-1, 1]) { const [nx, nz] = at(i, w / 2, q * (w / 2 + notch / 2)); k.box(notch, H * (1 - sp), 0.02, nx, H * sp, nz, '#fff', K.glass, ry); }
-    for (let j = 0; j <= cols && cols; j++) { const [cx, cz] = at(i, W / 2 + colD / 2 - 0.01, (j / cols - 0.5) * (w - colW)); k.box(colW, H, colD, cx, 0, cz, colC, colK, ry); }
-    if (led) for (const q of [-1, 1]) { const [lx, lz] = at(i, W / 2 + 0.02, q * (w / 2 - 0.02)); k.box(0.04, H, 0.04, lx, 0, lz, '#fff', K.neon, ry); }
-  }
-  return k.build();
-}
-
+// 前四级（0~3）的楼层；4 级起见 towers.js
 export function floorGeos() {
   const h = LEVELS.map((l) => l.hf), out = [];
   { // 夯土茅屋：土墙、木柱、石基
@@ -63,15 +40,10 @@ export function floorGeos() {
       else for (const t of [-0.95, 0, 0.95]) { const [x, z, ry] = at(i, a + 0.005, t), [bx, bz] = at(i, a + 0.15, t), [rx, rz] = at(i, a + 0.29, t); k.box(0.66, 0.4, 0.02, x, 0.08, z, '#fff', K.window, ry); k.box(0.84, 0.05, 0.32, bx, 0.02, bz, '#a39d94', K.concrete, ry); k.box(0.82, 0.15, 0.015, rx, 0.07, rz, '#8fa6b0', K.metal, ry); k.box(0.84, 0.02, 0.03, rx, 0.22, rz, STEEL, K.metal, ry); for (const q of [-0.42, 0.42]) { const [wx, wz] = at(i, a + 0.15, t + q); k.box(0.035, H, 0.32, wx, 0, wz, '#b6ab99', K.plaster, ry); } } }
     out.push([k.build()]);
   }
-  out.push([square(2.9, h[4], { sp: 0.34, cols: 6, colW: 0.1, colD: 0.07, slab: '#b9b2a6' }), round(20, 3.0, h[4], { sp: 0.3, slab: '#c4c6c8' })]);
-  out.push([square(3.2, h[5], { sp: 0.08, slab: '#8d949e', slabK: K.metal, cols: 12, colW: 0.03, colD: 0.1, colK: K.metal, colC: '#b9c0c8' }), round(24, 3.3, h[5], { sp: 0.09, fin: 0.08, slab: STEEL })]);
-  out.push([square(3.6, h[6], { notch: 0.42, sp: 0.07, slab: '#7f8792', slabK: K.metal, cols: 6, colW: 0.035, colD: 0.07, colK: K.metal, colC: '#aab2bc', led: true }), round(24, 3.7, h[6], { sp: 0.07, fin: 0.09, slab: '#9aa3ae', led: true })]);
-  out.push([square(4.0, h[7], { notch: 0.55, sp: 0.1, slab: '#b79a6c', slabK: K.metal, cols: 8, colW: 0.05, colD: 0.13, colK: K.metal, colC: '#cdb17f', led: true }), round(32, 4.0, h[7], { sp: 0.1, fin: 0.13, slab: '#c4a878', led: true })]);
   return out;
 }
 
 const mech = (k, x, y, z) => { k.box(0.42, 0.26, 0.34, x, y, z, '#a8abad', K.metal); k.cyl(0.11, 0.11, 0.05, 14, x - 0.09, y + 0.26, z, DARK, K.metal); k.cyl(0.11, 0.11, 0.05, 14, x + 0.11, y + 0.26, z, DARK, K.metal); };
-const mast = (k, y, h, r) => { k.cyl(r, r * 0.55, h * 0.5, 10, 0, y, 0, STEEL, K.metal); k.cyl(r * 0.5, r * 0.12, h * 0.5, 8, 0, y + h * 0.5, 0, STEEL, K.metal); k.ball(0.07, 0, y + h, 0, '#ff3020', K.glow); };
 export const CROWN_H = [];
 export function crownGeos() {
   const out = [], eaves = (k, w, h, d, color, kind, ry) => { const g = new Kit(7); g.gable(w, h, d, 0, 0, 0, color, kind); const m = mat4(0, 0, 0, 0, ry); const b = g.build(); b.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 2), 2)); k.add(b, m, color, kind); };
@@ -81,14 +53,6 @@ export function crownGeos() {
     for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.05, 0); k.box(0.52, 0.56, 0.5, x, 0.2, z, STONE, K.concrete, ry); win(k, i, 1.3, 0, 0.3, 0.3, 0.34); const [rx, rz] = at(i, 1.05, 0); k.box(0.62, 0.07, 0.6, rx, 0.76, rz, '#4d525c', K.metal, ry); } for (const x of [-0.5, 0.5]) { k.box(0.26, 0.6, 0.36, x, 1.1, -0.3, '#8a5340', K.brick); k.box(0.32, 0.06, 0.42, x, 1.7, -0.3, CONC, K.concrete); } out.push(k.build()); }
   { const k = new Kit(24); k.box(2.95, 0.05, 2.95, 0, 0, 0, '#77746e', K.paving); for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.43, 0); k.box(2.95, 0.24, 0.07, x, 0, z, '#b9ae9b', K.plaster, ry); } k.box(1.1, 0.62, 0.8, -0.5, 0.05, -0.5, '#b9ae9b', K.plaster); k.box(1.2, 0.05, 0.9, -0.5, 0.67, -0.5, CONC, K.concrete);
     k.cyl(0.26, 0.26, 0.5, 18, 0.85, 0.2, -0.75, STEEL, K.metal); k.cone(0.27, 0.1, 18, 0.85, 0.7, -0.75, STEEL, K.metal); mech(k, 0.75, 0.06, 0.55); mech(k, 0.15, 0.06, 0.8); for (let j = 0; j < 3; j++) k.add(new THREE.BoxGeometry(0.44, 0.03, 0.7), mat4(-1.0 + j * 0.5, 0.25, 0.75, 0.5), '#16233f', K.metal); k.cyl(0.015, 0.01, 1.1, 5, -0.8, 0.7, -0.6, STEEL, K.metal); out.push(k.build()); }
-  { const k = new Kit(25); k.prism(4, 2.86, 0.06, 0, '#77746e', K.paving); for (let i = 0; i < 4; i++) { const [x, z, ry] = at(i, 1.4, 0); k.box(2.86, 0.3, 0.08, x, 0, z, '#aaa499', K.concrete, ry); } k.box(1.7, 0.7, 1.5, 0, 0.05, -0.3, '#8c9096', K.metal); k.box(1.8, 0.06, 1.6, 0, 0.75, -0.3, CONC, K.concrete);
-    for (const x of [-0.9, 0, 0.9]) mech(k, x, 0.06, 0.85); k.cyl(0.62, 0.62, 0.05, 32, 0, 0.9, -0.3, '#5d6066', K.concrete); for (const a of [0, 1.57, 3.14, 4.71]) k.cyl(0.03, 0.03, 0.12, 6, Math.cos(a) * 0.5, 0.8, -0.3 + Math.sin(a) * 0.5, STEEL, K.metal); k.add(new THREE.TorusGeometry(0.5, 0.018, 4, 36), mat4(0, 0.96, -0.3, Math.PI / 2), '#e8e4da'); for (const x of [-0.12, 0.12]) k.box(0.045, 0.012, 0.38, x, 0.951, -0.3, '#e8e4da'); k.box(0.24, 0.012, 0.045, 0, 0.951, -0.3, '#e8e4da'); for (const x of [-1.2, 1.2]) { k.cyl(0.02, 0.01, 1.3, 5, x, 0.2, -1.2, STEEL, K.metal); k.ball(0.05, x, 1.52, -1.2, '#ff3020', K.glow); } out.push(k.build()); }
-  { const k = new Kit(26); k.prism(24, 3.0, 0.5, 0, '#8d949e', K.metal); let y = 0.5; for (const [w, h] of [[2.5, 0.8], [1.9, 0.75], [1.25, 0.65]]) { k.prism(20, w, h, y, '#20242b'); for (let i = 0; i < 20; i++) { const ry = (i / 20) * Math.PI * 2; k.box(w * Math.tan(Math.PI / 20) * 2 * 0.5, h * 0.86, 0.02, Math.sin(ry) * w / 2, y, Math.cos(ry) * w / 2, '#fff', K.glass, ry); } k.prism(20, w * 1.04, h * 0.12, y + h * 0.88, STEEL, K.metal); y += h; } k.prism(20, 1.27, 0.04, y - 0.66, '#fff', K.neon); mast(k, y, 3.0, 0.16); out.push(k.build()); }
-  { const k = new Kit(27); k.prism(24, 3.3, 0.35, 0, '#7f8792', K.metal); k.prism(24, 2.2, 1.9, 0.3, '#20242b', K.metal, 1.1); // 敞开式格栅塔冠
-    for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2, hh = 2.7 + 0.9 * Math.cos(a); k.add(new THREE.BoxGeometry(0.06, hh, 0.16), mat4(0, 0, 0, 0, a).multiply(mat4(0, hh / 2 + 0.2, 1.42, -0.13)), '#aab2bc', K.metal); } for (const [y, r] of [[0.9, 1.5], [1.7, 1.38]]) k.add(new THREE.TorusGeometry(r, 0.035, 5, 48), mat4(0, y, 0, Math.PI / 2), '#aab2bc', K.metal); k.add(new THREE.TorusGeometry(1.56, 0.035, 5, 48), mat4(0, 0.42, 0, Math.PI / 2), '#fff', K.neon); mast(k, 2.1, 3.9, 0.2); out.push(k.build()); }
-  { const k = new Kit(28); let y = 0; // 层层收分的装饰艺术塔冠
-    for (const [w, h] of [[3.5, 1.1], [2.75, 1.05], [2.0, 1.0], [1.3, 0.95]]) { k.prism(8, w * 0.97, h, y, '#20242b'); for (let i = 0; i < 8; i++) { const ry = (i / 8) * Math.PI * 2, sw = w * Math.tan(Math.PI / 8), s = Math.sin(ry), c = Math.cos(ry); k.box(sw, h * 0.84, 0.02, s * w / 2, y, c * w / 2, '#fff', K.glass, ry); for (let j = 0; j < 5; j++) { const t = (j / 4 - 0.5) * sw; k.box(0.045, h * 1.12, 0.1, s * (w / 2 + 0.03) + c * t, y, c * (w / 2 + 0.03) - s * t, '#cdb17f', K.metal, ry); } } k.prism(8, w * 1.05, 0.1, y + h * 0.86, '#d9bd88', K.metal); k.prism(8, w * 1.06, 0.03, y + h * 0.96, '#fff', K.neon); y += h; }
-    k.prism(8, 0.9, 1.1, y, '#cdb17f', K.metal, 0.3); mast(k, y + 1.0, 3.2, 0.15); out.push(k.build()); }
   for (const [i, g] of out.entries()) { g.computeBoundingBox(); CROWN_H[i] = g.boundingBox.max.y; }
   return out;
 }
@@ -133,7 +97,6 @@ export function propGeos() {
   { const k = new Kit(54); for (let i = 0; i < 12; i++) k.add(new THREE.SphereGeometry(1.5, 3, 10, (i / 12) * Math.PI * 2, Math.PI / 6), mat4(0, 2.4, 0, 0, 0, 0, 1, 1.12, 1), ['#fff3e0', '#fff'][i % 2], i % 2 ? K.clan : K.color);
     k.cyl(0.3, 0.45, 0.5, 8, 0, 0.5, 0, '#fff', K.clan); k.box(0.55, 0.4, 0.55, 0, -0.35, 0, WOOD); for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) k.box(0.03, 0.6, 0.03, a * 0.24, 0, b * 0.24, DARK); k.ball(0.16, 0, 0.3, 0, '#ffb04a', K.glow); P.balloon = k.build(); }
   { const k = new Kit(55); k.cyl(0.95, 1.05, 0.42, 20, 0, 0, 0, '#fff', K.gold); for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; k.cone(0.3, 0.85, 4, Math.cos(a) * 0.86, 0.35, Math.sin(a) * 0.86, '#fff', K.gold, -a); k.ball(0.13, Math.cos(a) * 0.86, 1.26, Math.sin(a) * 0.86, i % 2 ? '#ff5d7e' : '#7fe9ff', K.glow); k.ball(0.11, Math.cos(a) * 1.05, 0.2, Math.sin(a) * 1.05, i % 2 ? '#7fe9ff' : '#ff5d7e', K.glow); } P.crown = k.build(); }
-  { const k = new Kit(56); k.add(new THREE.TorusGeometry(1, 0.045, 6, 48), mat4(0, 0, 0, Math.PI / 2), '#fff', K.gold); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; k.add(new THREE.OctahedronGeometry(0.09), mat4(Math.cos(a), 0, Math.sin(a)), '#fff', K.neon); } P.halo = k.build(); }
   { const k = new Kit(57); k.add(new THREE.TorusGeometry(1, 0.34, 12, 32), mat4(0, 0, 0, Math.PI / 2), '#e0a060'); k.add(new THREE.TorusGeometry(1, 0.35, 10, 32), mat4(0, 0.07, 0, Math.PI / 2), '#ff8fbd'); for (let i = 0; i < 26; i++) { const a = k.r() * 7, d = 0.8 + k.r() * 0.4; k.box(0.05, 0.05, 0.16, Math.cos(a) * d, 0.37, Math.sin(a) * d, ['#fff', '#7fe9ff', '#ffe14d'][i % 3], K.glow, k.r() * 3); } P.donut = k.build(); }
   { const k = new Kit(58); // 拳套，朝 +z
     k.add(new THREE.SphereGeometry(1, 14, 12), mat4(0, 0, 0.5, 0, 0, 0, 1, 0.92, 1.1), '#f0343f'); k.add(new THREE.SphereGeometry(0.45, 10, 8), mat4(-0.85, 0.15, 0.25, 0, 0.3, 0, 0.8, 0.8, 1.4), '#d8283a'); k.add(new THREE.CylinderGeometry(0.66, 0.74, 0.8, 14), mat4(0, 0, -0.75, Math.PI / 2), '#fff'); k.add(new THREE.CylinderGeometry(0.77, 0.77, 0.2, 14), mat4(0, 0, -0.95, Math.PI / 2), '#fff', K.clan);

@@ -3,41 +3,32 @@ import { LEVELS, MAX_ISLANDS, MAX_RENDER_FLOORS } from '../config.js';
 import { floorsOf } from '../core/game.js';
 import { Inst, trs, clamp, damp, ease, rng, mat4 } from './kit.js';
 import { floorGeos, crownGeos, podiumGeo, islandGeo, propGeos, CROWN_H } from './models.js';
+import { buildTowers, layout, TYPES } from './towers.js';
 import { buildSign } from './sign.js';
 
 // 合影式站位：冠军居中最高，名次越低越靠前靠下，竖屏里互不遮挡
 export const SLOTS = [[0, 5, -13], [-8.6, 2.4, -7], [8.6, 2.4, -7], [-4.7, -2.6, 2], [4.7, -2.6, 2], [-9.6, -6, 9], [0, -6.6, 9.5], [9.6, -6, 9], [-5, -10, 16], [5, -10, 16]].map((p) => new THREE.Vector3(...p));
+const FLAT = { w: 1, r: 0, x: 0, z: 0, part: 'main' };
 const HEADROOM = LEVELS.map((l) => l.hf);
 const A = new THREE.Matrix4(), B = new THREE.Matrix4(), R = new THREE.Matrix4(), V = new THREE.Vector3();
 const WHITE = new THREE.Color('#fff'), GOLD = new THREE.Color('#ffc545');
-
-// 每层的收分/扭转，五种天际线性格由姓氏决定
-function profile(style, level, i, n) {
-  if (level < 4) return [1, 0];
-  const u = i / Math.max(8, n - 1);
-  switch (style) {
-    case 0: return [1.06 - 0.12 * Math.floor(u * 3.999), 0];
-    case 1: return [1.04 - 0.24 * u, i * 0.032];
-    case 2: return [1.14 - 0.46 * u, 0];
-    case 3: return [0.8 + 0.28 * Math.sin(Math.PI * (0.2 + u * 0.7)), 0];
-    default: return [(i % 14 === 13 ? 0.9 : 1.03) - 0.16 * u * u, 0]; // 每 14 层一道设备层凹槽
-  }
-}
 
 export class City {
   constructor(scene, fx) {
     this.scene = scene; this.fx = fx; this.views = new Map(); this.order = []; this.settle = 0; this.time = 0; this.spread = 1; this.signScale = 1;
     const N = MAX_ISLANDS + 4, I = (g, c, o) => new Inst(scene, g, c, o);
     this.props = propGeos();
-    this.floors = floorGeos().map((v, l) => v.map((g) => I(g, l < 2 ? N : l === 2 ? N * 7 : Math.min(N, 12) * (l < 5 ? 30 : l < 7 ? 72 : MAX_RENDER_FLOORS))));
+    this.floors = floorGeos().map((v, l) => I(v[0], l < 2 ? N : N * (l < 3 ? 7 : 15)));
+    // 场上楼型不重复，单个楼型的容量够一座满高塔加一座正在退场的塔
+    this.towers = buildTowers().map((tiers) => tiers.map((g) => ({ ...g, main: I(g.main, 260), alt: g.alt && I(g.alt, 130), garden: g.garden && I(g.garden, 20), brace: g.brace && I(g.brace, 30), crown: I(g.crown, 4) })));
     this.crowns = crownGeos().map((g) => I(g, N));
     this.podium = I(podiumGeo(), N);
     this.islands = [0, 1, 2, 3].map((t) => I(islandGeo(t), N));
     const P = this.props;
-    this.p = { worker: I(P.worker, 140, { shadow: false }), crane: I(P.crane, N), crown: I(P.crown, 2, { shadow: false }), halo: I(P.halo, 40, { shadow: false }), balloon: I(P.balloon, 6), bird: I(P.bird, 40, { shadow: false }),
+    this.p = { worker: I(P.worker, 140, { shadow: false }), crane: I(P.crane, N), crown: I(P.crown, 2, { shadow: false }), balloon: I(P.balloon, 6), bird: I(P.bird, 40, { shadow: false }),
       lantern: I(P.lantern, 90, { shadow: false }), brick: I(P.brick, 420, { shadow: false }), donut: I(P.donut, 6), glove: I(P.glove, 4), whale: I(P.whale, 2), scale: I(P.scale, 160, { shadow: false }), dragonHead: I(P.dragonHead, 2, { shadow: false }) };
     this.p.bird.mesh.material = this.p.bird.mesh.material.clone(); this.p.bird.mesh.material.onBeforeCompile = this.p.worker.mesh.material.onBeforeCompile; this.p.bird.mesh.material.side = THREE.DoubleSide;
-    this.all = [...this.floors.flat(), ...this.crowns, this.podium, ...this.islands, ...Object.values(this.p)];
+    this.all = [...this.floors, ...this.towers.flat().flatMap((g) => [g.main, g.alt, g.garden, g.brace, g.crown].filter(Boolean)), ...this.crowns, this.podium, ...this.islands, ...Object.values(this.p)];
     const r = rng(5);
     this.lanterns = Array.from({ length: 80 }, () => ({ x: (r() - 0.5) * 90, z: -50 + r() * 70, o: r() * 70, v: 1 + r() * 1.3, s: 0.6 + r() * 0.8 }));
     this.bricks = [];
@@ -47,10 +38,18 @@ export class City {
 
   #spawn(clan, slot) {
     const color = new THREE.Color(clan.color), p = SLOTS[slot];
-    const v = { clan, color, slot, pos: new THREE.Vector3(p.x, -30, p.z), vel: new THREE.Vector3(), floors: [], shown: 0, level: clan.level, style: clan.seed % 5, shape: (clan.seed >>> 3) % 2, tier: 0, flash: 1, shake: 0, seed: clan.seed % 97, scale: 1, crownY: 0, topY: 2, top: new THREE.Vector3(), build: new THREE.Vector3(), phase: (clan.seed % 63) / 10, gone: false };
+    const v = { clan, color, slot, pos: new THREE.Vector3(p.x, -30, p.z), vel: new THREE.Vector3(), floors: [], shown: 0, level: clan.level, type: this.#pickType(), tier: 0, flash: 1, shake: 0, seed: clan.seed % 97, scale: 1, crownY: 0, topY: 2, top: new THREE.Vector3(), build: new THREE.Vector3(), phase: (clan.seed % 63) / 10, gone: false };
     v.sign = buildSign(this.scene, clan.name, color);
     this.views.set(clan, v);
     return v;
+  }
+
+  // 随机挑一种场上没人用的楼型
+  #pickType(self) {
+    const used = new Set([...this.views.values()].filter((v) => !v.gone && v !== self).map((v) => v.type));
+    if (self && !used.has(self.type)) return self.type;
+    const free = TYPES.map((_, i) => i).filter((i) => !used.has(i)), pool = free.length ? free : TYPES.map((_, i) => i);
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   clear() { for (const v of this.views.values()) v.gone = true; }
@@ -65,7 +64,7 @@ export class City {
     this.settle = 3.5;
     for (const c of cur) if (!want.includes(c)) this.remove(c);
     this.order = want.slice();
-    want.forEach((c, i) => { const v = this.views.get(c); if (v) { v.slot = i; v.gone = false; } else this.#spawn(c, i); });
+    want.forEach((c, i) => { const v = this.views.get(c); if (v) { v.slot = i; if (v.gone) { v.type = this.#pickType(v); v.gone = false; } } else this.#spawn(c, i); });
   }
 
   throwBricks(clan, n, from, big) {
@@ -96,7 +95,8 @@ export class City {
     trs(R, v.pos.x, v.pos.y, v.pos.z, v.vel.z * 0.012 + Math.sin(t * 31) * sh, Math.sin(t * 0.16 + v.phase) * 0.22 + 0.25, -v.vel.x * 0.014 + Math.sin(t * 27 + 1) * sh, v.scale, v.scale, v.scale);
     const tier = v.level < 2 ? 0 : v.level < 4 ? 1 : v.level < 7 ? 2 : 3;
     if (tier !== v.tier) { v.tier = tier; v.flash = 1; }
-    this.islands[tier].push(R, v.color, v.seed, v.flash * 0.25);
+    // 高级楼更宽，地基同步加大
+    v.wide = damp(v.wide ?? 1, [1, 1, 1, 1, 1, 1.05, 1.15, 1.3][v.level], 3, dt); trs(A, 0, 0, 0, 0, 0, 0, v.wide, 1 + (v.wide - 1) * 0.5, v.wide); this.islands[tier].push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.25);
 
     // --- 楼层增减 ---
     const goal = Math.min(MAX_RENDER_FLOORS, floorsOf(clan.bricks)), gap = goal - v.shown;
@@ -110,30 +110,34 @@ export class City {
     while (v.floors.length > n) { v.floors.pop(); V.set(v.pos.x, v.build.y, v.pos.z); fx.dust.burst(V, 10, 4, [v.color, WHITE], { life: 1.2, size: 0.4, g: 9, shape: 1 }); }
 
     // --- 逐层摆放 ---
-    let y = 0.06, wTop = 1, rTop = 0, lvTop = v.level, N = v.floors.length;
+    let y = 0.06, wTop = 1, rTop = 0, lvTop = v.level, xT = 0, zT = 0; const N = v.floors.length, kit = this.towers[v.type];
     const high = v.floors[0].level >= 3;
-    if (high) { trs(A, 0, 0, 0, 0, 0, 0, 1, 1, 1); this.podium.push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.5); y = 0.9; }
+    if (high) { trs(A, 0, 0, 0, 0, 0, 0, v.wide, 1, v.wide); this.podium.push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.5); y = 0.9; }
     for (let i = 0; i < N; i++) {
       const f = v.floors[i], age = t - f.born, fk = (t - f.flip) / 0.4, lv = fk < 0.45 && f.flip > 0 ? f.from : f.level;
-      let [w, r] = profile(v.style, lv, i, N), drop = 0, fl = v.flash * 0.35;
+      const P = lv > 3 ? layout(v.type, lv - 4, i, N) : FLAT, set = lv > 3 ? kit[lv - 4] : null;
+      // 楼变高时轮廓会重新分段，平滑过渡而不是跳变
+      f.w = damp(f.w ?? P.w, P.w, 5, dt); f.x = damp(f.x ?? P.x, P.x, 5, dt); f.z = damp(f.z ?? P.z, P.z, 5, dt);
+      let w = f.w, r = P.r, drop = 0, fl = v.flash * 0.35;
       if (age < 0.5) { const q = age / 0.5; drop = (1 - ease.bounce(q)) * 2.6; w *= 1 + 0.18 * (1 - q); fl += (1 - q) * 0.9; }
       if (fk > 0 && fk < 1) { const q = Math.sin(fk * Math.PI); w *= 1 + q * 0.28; r += ease.io(fk) * Math.PI / 2 - Math.PI / 2 * (fk > 0.45 ? 1 : 0); fl += q * 1.3; }
       const hf = HEADROOM[lv], sway = (i / 100) ** 2 * Math.sin(t * 0.9 + v.phase) * 0.35;
-      trs(A, sway, y + drop, 0, 0, r, 0, w, 1, w);
-      const set = this.floors[lv]; set[v.shape % set.length].push(B.multiplyMatrices(R, A), v.color, v.seed + i, fl);
-      y += hf * clamp(age / 0.3 + 0.2); wTop = w; rTop = r; lvTop = lv;
+      trs(A, sway + f.x, y + drop, f.z, 0, r, 0, w, 1, w);
+      (set ? set[P.part] ?? set.main : this.floors[lv]).push(B.multiplyMatrices(R, A), v.color, v.seed + i, fl);
+      const bm = set?.brace && TYPES[v.type].brace;
+      if (bm && i % bm === 0 && i + bm <= N && v.floors[i + bm - 1].level === lv) this.towers[v.type][lv - 4].brace.push(B, v.color, v.seed, fl);
+      y += hf * clamp(age / 0.3 + 0.2); wTop = f.w; rTop = P.r; lvTop = lv; xT = sway + f.x; zT = f.z;
     }
     v.crownY = damp(v.crownY || y, y, 16, dt);
-    const sq = 1 + v.flash * 0.15, kx = lvTop < 4 ? 1 : wTop; // 低楼层屋顶保持原尺寸
-    trs(A, 0, v.crownY, 0, 0, rTop, 0, kx * sq, 1 / sq, kx * sq); this.crowns[lvTop].push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.6);
-    v.topY = (v.crownY + CROWN_H[lvTop]) * v.scale;
+    const top = lvTop > 3 ? kit[lvTop - 4] : null, sq = 1 + v.flash * 0.15, kx = top ? wTop : 1; // 低楼层屋顶保持原尺寸
+    trs(A, xT, v.crownY, zT, 0, rTop, 0, kx * sq, 1 / sq, kx * sq); (top ? top.crown : this.crowns[lvTop]).push(B.multiplyMatrices(R, A), v.color, v.seed, v.flash * 0.6);
+    v.topY = (v.crownY + (top ? top.crownH : CROWN_H[lvTop])) * v.scale;
     v.build.set(0, v.crownY, 0).applyMatrix4(R);
-    if (lvTop === 7) for (let i = 0; i < 3; i++) { trs(A, 0, v.crownY + 1.2 + i * 1.7, 0, Math.sin(t * 0.8 + i * 2) * 0.16, t * (i % 2 ? -0.7 : 0.9), Math.cos(t * 0.7 + i) * 0.16, 3.1 - i * 0.55, 3.1 - i * 0.55, 3.1 - i * 0.55); this.p.halo.push(B.multiplyMatrices(R, A), v.color, i); }
-    if (live && lvTop >= 2 && lvTop < 7) { trs(A, 1.25 * wTop, v.crownY + 0.4, -0.9 * wTop, 0, Math.sin(t * 0.35 + v.phase) * 1.3 - 0.6, 0, 1, 1, 1); this.p.crane.push(B.multiplyMatrices(R, A), v.color, v.seed); }
+    if (live && lvTop >= 2 && lvTop < 7) { trs(A, xT + 1.05 * wTop, v.crownY + 0.4, zT - 0.7 * wTop, 0, Math.sin(t * 0.35 + v.phase) * 1.3 - 0.6, 0, 1, 1, 1); this.p.crane.push(B.multiplyMatrices(R, A), v.color, v.seed); }
     // --- 工程无人机：每架代表一名成员，围着施工面吊运砖块 ---
     const wn = live && !v.gone ? Math.min(9, clan.members) : 0;
     for (let i = 0; i < wn; i++) {
-      const a = t * (0.5 + (i % 3) * 0.13) * (i % 2 ? 1 : -1) + i * 2.4, rad = 2.9 + (i % 3) * 0.55, wy = Math.max(0.9, v.crownY - 0.6 - (i % 4) * 1.1 + Math.sin(t * 2 + i) * 0.25), dir = i % 2 ? 1 : -1;
+      const a = t * (0.5 + (i % 3) * 0.13) * (i % 2 ? 1 : -1) + i * 2.4, rad = 2.9 * v.wide + (i % 3) * 0.55, wy = Math.max(0.9, v.crownY - 0.6 - (i % 4) * 1.1 + Math.sin(t * 2 + i) * 0.25), dir = i % 2 ? 1 : -1;
       trs(A, Math.cos(a) * rad, wy, Math.sin(a) * rad, 0.12, -a + (dir > 0 ? 0 : Math.PI), 0, 1.05, 1.05, 1.05); B.multiplyMatrices(R, A); this.p.worker.push(B, v.color, i);
     }
 
